@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import {createInterface} from 'node:readline'
 import {BrowserJob,launch} from './bridge.mjs'
-import {lookupTools,modInfo,gameInfo,darkInventory} from './lookup.mjs'
+import {lookupTools,modInfo,gameInfo} from './lookup.mjs'
 import {graduateTools,planTool,stepTool} from './graduate-tools.mjs'
-import {account,planFromBuild} from './graduation.mjs'
+import {planFromBuild} from './graduation.mjs'
 import {resolveBuild} from './build-source.mjs'
 import {GraduationJob,stopCampaign} from './campaign.mjs'
 import {limits,preview} from './campaign-plan.mjs'
@@ -23,8 +23,7 @@ const tools=[
   {name:'graduation_stop',description:'仅在用户要求停止时传毕业任务编号。跨连接停止后续操作，保留总账和待核对状态。',
     inputSchema:schema({job:{type:'string'}},['job'])},
   ...graduateTools,
-  {name:'dark_catalog',description:'列出暗属性金色魔之楔密函、商店状态和上次核对时的库存。离线资料，实时查询用 gold_mod。',inputSchema:schema({}),annotations:{readOnlyHint:true}},
-  {name:'gold_mod',description:'开云游戏核对有密函的金色魔之楔库存、等级与当前轮换，核实后更新本机库存记录。只问属性用 mod_info。默认只读，用户明确授权刷取和预算才传 execute=true。目标 +10，多场自动分批，仅用未锁未装未强化的同名重复件。dsh 自动执行，其他 T3 客户端使用 client.js 运行。',inputSchema:schema({
+  {name:'gold_mod',description:'按全名和属性在云游戏中核对金色魔之楔的密函商店入口、单价、库存、等级与当前轮换，核实后更新本机记录。只问属性用 mod_info。默认只读，用户明确授权刷取和预算才传 execute=true。目标 +10，多场自动分批，仅用未锁未装未强化的同名重复件。dsh 自动执行，其他 T3 客户端使用 client.js 运行。',inputSchema:schema({
     target:{type:'string',description:'魔之楔全名，不含「密函」前缀'},
     element:{type:'string',enum:['暗','火','水','雷','风','光']},
     execute:{type:'boolean',default:false,description:'授权实际打本、升级与增幅。只读检查保持 false'},
@@ -73,7 +72,6 @@ async function call(name,a={}) {
     throw Error('不支持该普通委托')
   if (name==='mod_info') return modInfo(a)
   if (name==='game_info') return gameInfo(a)
-  if (name==='dark_catalog') return darkInventory(account())
   if (name==='graduation_plan') return planTool(a)
   if (name==='graduation_stop') return stopCampaign(a)
   if (name==='status') {

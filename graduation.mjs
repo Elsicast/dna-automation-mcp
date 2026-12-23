@@ -332,7 +332,7 @@ export function markdown(plan) {
     '| 类别 | 属性 | 名称 | 品质 | 现有 → 目标 | 件数 | 密函 | 处理方式 |','|---|---|---|---|---|---|---|---|')
   for(const x of plan.mods)lines.push('| '+[x.category,show(x.element),x.name,x.rarity,
     (x.level!=null?'+'+x.level:x.owned===0?'缺件':'待核')+' → +'+x.goal,show(x.owned),show(x.letters),
-    (x.shop?.number?'#'+x.shop.number+' ':'')+x.action].join(' | ')+' |')
+    x.action].join(' | ')+' |')
   if(plan.review.length)lines.push('','请对照原图核对以下卡位或分支。',...plan.review.map(x=>'- '+x.category+' '+(x.choices?.join(' / ')||x.note)))
   lines.push('',...renderEstimates(s),
     '整套毕业默认不限总场次，只花委托密函线索，缺时自动补。单项默认不购买。只打驱离、扼守、探险，跳过周本、特殊兑换和加速，保留通用素材。')

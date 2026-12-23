@@ -5,12 +5,11 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
-import {darkCatalog,gameInfo,modInfo,annotateInspection} from './lookup.mjs'
+import {gameInfo,modInfo,annotateInspection} from './lookup.mjs'
 import {loadObservation} from './observations.mjs'
 
 const read=name=>JSON.parse(readFileSync(new URL(name,import.meta.url),'utf8'))
 const full=read('data/mods.json')
-const catalog=darkCatalog()
 const target='契约者之炽灼·决断'
 const dark={target,element:'暗'}
 const root=fileURLToPath(new URL('.',import.meta.url))
@@ -69,23 +68,6 @@ test('全名优先和多条件查询，不丢失小数点或条件',()=>{
     full.items.filter(x=>x.target.includes('海妖之羽翼') && x.sources.some(y=>y.includes('Lv.80'))).length)
 })
 
-test('暗属性商店按固定编号排序，库存与预览分别记录',()=>{
-  const list=modInfo({category:'角色',element:'暗',limit:30,includeInventory:true}).items
-  for (const item of list) {
-    const row=catalog.shop.find(x=>x.target===item.target)
-    if (item.shop?.checked===catalog.checked) {
-      assert.equal(item.shop.seen,!!row)
-      assert.equal(item.shop.unitClues,row ? row.cost??catalog.cost : null)
-    }
-    if (row) assert.ok(!['copies','letters','highestLevel','inventoryChecked'].some(k=>k in row))
-  }
-  const offers=modInfo({element:'暗',shopOnly:true,limit:30}).items
-  assert.ok(offers.every(x=>x.shop.seen))
-  const numbered=offers.filter(x=>x.shop.number)
-  assert.deepEqual(numbered.map(x=>x.shop.number),numbered.map(x=>x.shop.number).sort((a,b)=>a-b))
-  for (const item of numbered) assert.equal(item.target,catalog.shop.find(x=>x.number===item.shop.number).target)
-})
-
 test('翻页遍历全部卡片，未收录时明确说明，拒绝动作参数和无效查询',()=>{
   let offset=0,all=[]
   do {
@@ -138,7 +120,7 @@ test('成功的游戏查询按属性单独更新，未验证、错配和不完�
 })
 
 test('通过实际 stdio MCP 查资料和 CLI 结果一致，无需浏览器，查询后没有运行中的游戏任务',()=>{
-  const queries=[['mod_info',dark],['game_info',{query:'概率'}],['mod_info',{...dark,execute:true}],['status',{}],['dark_catalog',{}]]
+  const queries=[['mod_info',dark],['game_info',{query:'概率'}],['mod_info',{...dark,execute:true}],['status',{}],['mod_info',{element:'光',shopOnly:true,includeInventory:true}]]
   const messages=[{method:'initialize',params:{protocolVersion:'2025-11-25'}},{method:'tools/list'},
     ...queries.map(([name,args])=>({method:'tools/call',params:{name,arguments:args}}))]
   const input=messages.map((m,id)=>JSON.stringify({jsonrpc:'2.0',id,...m})).join('\n')+'\n'
@@ -157,10 +139,8 @@ test('通过实际 stdio MCP 查资料和 CLI 结果一致，无需浏览器，�
   const state=results[5].structuredContent
   assert.equal(state.running,state.progress?.state==='running')
   assert.equal(state.result,undefined)
-  const stock=modInfo({...dark,includeInventory:true}).items[0].inventory
-  const offer=results[6].structuredContent.shop.find(x=>x.target===target)
-  assert.deepEqual([offer.copies,offer.letters,offer.highestLevel,offer.inventoryChecked],
-    [stock?.owned,stock?.letters,stock?.highestLevel,stock?.checked])
+  assert.ok(!results[1].tools.some(x=>x.name==='dark_catalog'))
+  assert.deepEqual(results[6].structuredContent,modInfo({element:'光',shopOnly:true,includeInventory:true}))
   const cli=spawnSync(process.execPath,[join(root,'lookup.mjs'),'mod','炽灼决断','暗'],{encoding:'utf8',timeout:5000})
   assert.equal(cli.status,0,cli.stderr)
   assert.deepEqual(JSON.parse(cli.stdout),results[2].structuredContent)

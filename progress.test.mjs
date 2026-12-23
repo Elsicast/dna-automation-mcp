@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,statSync,writeFileSync} from 'node:fs'
+import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,statSync} from 'node:fs'
 import {spawnSync} from 'node:child_process'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
@@ -436,7 +436,6 @@ test('跨进程模拟强制退出，新 MCP 和离线毕业计划保留同一断
     copyFileSync(new URL(name,root),join(base,name))
   mkdirSync(join(base,'data'));mkdirSync(join(base,'docs'))
   for(const name of ['builds','mods','guide'])copyFileSync(new URL('data/'+name+'.json',root),join(base,'data',name+'.json'))
-  writeFileSync(join(base,'dark.json'),JSON.stringify({checked:'2026-01-01',element:'暗',cost:10,noStore:[],shop:[]}))
   const node=(args,input)=>{
     const r=spawnSync(process.execPath,args,{cwd:base,input,encoding:'utf8',timeout:5000})
     assert.equal(r.status,0,r.stderr)

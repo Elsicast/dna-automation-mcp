@@ -139,10 +139,9 @@ export function estimateMods(mods,run=measuredRun()){
     const model=dropRate(row.name,run,rates,row.element)
     const cost=budget(gap.min,model.rate,row.letters,row.shop.unitClues)
     row.forecast={...model,...cost,...(gap.min!==gap.max&&{ifNoEligibleCopies:budget(gap.max,model.rate,row.letters,row.shop.unitClues)})}
-    if(row.action==='候选购买')candidates.push({name:row.name,number:row.shop.number,unitClues:row.shop.unitClues,
+    if(row.action==='候选购买')candidates.push({name:row.name,element:row.element,unitClues:row.shop.unitClues,
       copies:gap.min,...model,...cost})
   }
-  candidates.sort((a,b)=>(a.number??Infinity)-(b.number??Infinity))
   // Only rows with zero stock and zero letters enter this subtotal. Stop each
   // target when it is met, then use the remaining budget on the next one.
   const totals=[]

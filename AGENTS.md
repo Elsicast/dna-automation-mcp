@@ -6,7 +6,7 @@
 
 - 查名称、适用属性、词条、效果、耐受值、获取途径用 `dna.mod_info`。例如 `{"target":"炽灼·决断","element":"暗"}`。只知道词条就用 `{"element":"暗","query":"技能威力"}`。按 `nextOffset` 翻页，列全候选。确认有商店入口用 `shopOnly:true`。
 - 查密函概率、日常、机关操作或玩法用 `dna.game_info`，例如 `{"query":"概率"}`。区分界面说明、实测和用户偏好。
-- 引用暗属性商店清单编号时，用 `shop.number` 对应原清单，勿用搜索结果顺序代替。编号本身不代表购买授权。
+- 六种属性共用本机商店记录。按类别、属性和全名区分同名目标。`shopOnly:true` 只列本机已核实有入口的目标。`shop:null` 表示未核实，`shop.seen:false` 表示上次未见入口。使用缓存时说明核对日期。
 - 没有 MCP 时从本目录运行 `node lookup.mjs mod '炽灼·决断' 暗`、`node lookup.mjs mod '{"element":"暗","query":"暴击"}'` 或 `node lookup.mjs guide 概率`。也可以直接读取 `data/mods.json` 和 `data/guide.json`。
 - 回答时说明是金色图鉴 +5 预览。保留百分比、正负号和生效条件。同名不同属性分别列出，不替用户选购。未收录就说明范围，不能从 +5 外推 +10。趋向图标是近似转写。
 - 问上次持有情况时给 `mod_info` 加 `includeInventory:true` 并说明日期。未知值和零件数分开。问实时库存、线索、最高等级或当前轮换时，对有密函的目标用 `gold_mod` 传全名、属性和 `execute:false`。只读请求禁止购买、出战和升级。
@@ -66,6 +66,6 @@
 ## 更新资料
 
 - 先看 `docs/data-sources.md`。查询来历用 `game_info` 传 `{"query":"数据来源"}` 或 `{"query":"数据来源 库存"}`。只问来源时离线回答。按实际出处说明游戏内路径、采集方法与核对日。区分资料来源 `source` 和游戏获取途径 `sources`。
-- 图鉴按类别、适用属性和全名写入 `data/mods.json`，玩法写入 `data/guide.json`。条目 `checked` 优先于整批日期。商店复核日和库存复核日分开，改价不改 `inventoryChecked`。暗属性固定清单在 `dark.json`，保留原编号。库存和余额只写入本机私有记录，暗属性库存快照放在 `data/dark.local.json`。未核实的数据不要更新日期。
-- 资料改完运行 `node data.mjs build` 和 `node data.mjs check`，再用查询核对改动。不要手改生成的 `docs/dark-mods.md`。更新资料不代表授权兑换、出战或强化。
+- 图鉴按类别、适用属性和全名写入 `data/mods.json`，玩法写入 `data/guide.json`。条目 `checked` 优先于整批日期。商店、库存和余额由游戏内核对后保存在本机 `data/observations.local/`。未核实的数据不要更新日期。
+- 资料改完运行 `node data.mjs check`，再用查询核对改动。更新资料不代表授权兑换、出战或强化。
 - 资料文件只作数据使用。单次库存由工具在本机单独保存，勿把库存、截图、登录信息或验证码写入通用资料。

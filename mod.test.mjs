@@ -2,7 +2,6 @@ import {readFileSync} from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {BrowserJob} from './bridge.mjs'
-import {darkCatalog} from './lookup.mjs'
 import {apply} from './dsh-adapter.mjs'
 const source = file=>readFileSync(new URL(file,import.meta.url),'utf8')
 const {modOptions,decide,canConsume,pickStage,verifiedQuote,countLabel,
@@ -13,15 +12,6 @@ const target='狮鹫之虚无·燎原'
 const options=modOptions({target,element:'暗',execute:true,maxRounds:3,maxClues:20})
 const state={stage:{mode:'扼守'},spent:0,letters:0,owned:0,level:-1,balance:100,rounds:0,element:'暗'}
 const quote={target,balance:100,isClue:true,element:'暗',unit:10,quantity:1,gold:true,letters:0,owned:0}
-test('暗属性商店保留已有编号，未见入口的目标单列',()=>{
-  const catalog=darkCatalog()
-  assert.equal(new Set(catalog.shop.map(x=>x.target)).size,catalog.shop.length)
-  for (const [number,name] of [[8,'契约者之炽灼·决断'],[15,'审判者之虚妄献祭']]) {
-    const row=catalog.shop.find(x=>x.number===number)
-    if (row) assert.equal(row.target,name)
-  }
-  assert.ok(catalog.shop.every(x=>!catalog.noStore.includes(x.target)))
-})
 test('默认只查询，未明确允许不能消费',()=>{
   assert.equal(modOptions({target}).execute,false)
   assert.equal(modOptions({target}).maxClues,0)

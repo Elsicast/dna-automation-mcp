@@ -72,7 +72,7 @@ async function dnaClient(tools,name,args={},progress,initial,{onFinish,cancelled
     const long=name==='commission'?args.waves>1||args.mode==='角色突破'&&!!args.need:args.execute===true&&(name==='graduation_run'||args.maxRounds>1)
     const supported=['preview_status','preview_open','preview_resize','preview_navigate','preview_evaluate',
       'preview_snapshot','preview_act','t3_preview_close']
-    if (!['mod_info','game_info','dark_catalog','commission','gold_mod','graduation_plan','graduation_step','graduation_run','graduation_stop','status'].includes(name)) throw new Error('不支持的 DNA 工具')
+    if (!['mod_info','game_info','commission','gold_mod','graduation_plan','graduation_step','graduation_run','graduation_stop','status'].includes(name)) throw new Error('不支持的 DNA 工具')
     const rpc = async (key,input)=>{
       const response=local?await local.call(key,input):await tools['mcp__dna__'+key](input)
       if (response.isError || !response.structuredContent) throw new Error(response.content?.[0]?.text || 'DNA 未连接')

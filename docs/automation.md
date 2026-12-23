@@ -46,7 +46,7 @@
 }
 ```
 
-这次查询会打开云游戏，可能消耗云游戏时长。成功时可查看 `mod.outcome`、`mod.owned`、`mod.letters` 和 `mod.level`。读到的库存会保存到本机。若只需要上次记录，改用 `mod_info` 并传 `includeInventory: true`。
+这次查询会打开云游戏，可能消耗云游戏时长。成功时可查看 `mod.shop`（是否发现商店入口）、`mod.unit`（单封报价）、`mod.owned`、`mod.letters` 和 `mod.level`。六种属性共用这套流程。下次可用 `mod_info` 传 `includeInventory: true` 离线读取[本机记录](queries.md#本机库存和实时库存)。
 
 如果返回「需要 T3 共享浏览器」，请确认本会话同时提供 T3 的 `preview_status` 和 DNA 的 `browser_step`，并检查适配器是否已加载。`browser_step` 由客户端自动调用，请勿手工构造返回值或重放请求。
 
@@ -138,6 +138,8 @@
 执行前程序会联网比对社区攻略，未通过核对的构筑只能用于规划。建议先阅读[配卡与估算方法](queries.md#生成角色毕业计划)。整套任务会按缺口切换目标，只花委托密函线索。通缉、技能升级、升阶和需要其他货币的强化由玩家手动处理。铸造、领取和溯源须另行核实，可参阅[铸造与溯源核对](root-check.md)。
 
 ### 选择目标与轮换
+
+`graduation_run` 执行时会对尚未核实的魔之楔密函按需发起只读检查。计划重算会复用已有记录。若上次未见商店入口，任务会跳过该目标。游戏更新后可用 `gold_mod` 传 `execute: false` 单独复查。实际购买前仍会核实当前报价、库存和余额。
 
 `graduation_step` 指定 `target` 后默认只检查这一项。只有接受同一计划内的其他目标时才用 `flexible: true`。在返回结果中查看 `rotations`、`selection` 和 `validUntil`（毫秒时间戳）。只读建议不会触发出战。
 

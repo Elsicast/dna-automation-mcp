@@ -6,9 +6,6 @@ import {measuredRun} from './drop-rates.mjs'
 
 // Read once per request so an existing MCP connection sees catalogue edits.
 const read = name => JSON.parse(readFileSync(new URL(name,import.meta.url),'utf8'))
-export const darkCatalog = () => read('dark.json')
-// Preserve the original startup snapshot for scripts importing catalog directly.
-export const catalog=darkCatalog()
 const elements = ['暗','火','水','雷','风','光','通用']
 const categories = [...new Set(read('data/mods.json').items.map(x=>x.category))]
 const normalize = s => s.normalize('NFKC').toLowerCase().replace(/[·•・\s:]|(?<!\d)\.|\.(?!\d)/g,'')
@@ -21,7 +18,7 @@ const properties = {
   element:key('string','按适用类型筛选，通用表示卡片未标元素',{enum:elements}),
   category:key('string','装备类别',{enum:categories}),
   query,
-  shopOnly:key('boolean','仅看已确认有商店入口的密函，未核实的也会被排除',{default:false}),
+  shopOnly:key('boolean','仅列本机已识别到商店入口的密函。首次使用可能为空，实时核对用 gold_mod',{default:false}),
   includeInventory:key('boolean','附上本机上次核实的库存和日期，仅在问持有情况时传 true',{default:false}),
   offset:key('integer','跳过的结果条数',{minimum:0,default:0}),
   limit:key('integer','本页条数',{minimum:1,maximum:30,default:10})
@@ -65,12 +62,6 @@ export function gameInfo(args={}) {
     keywords:['概率','密函','出金','出货率','掉率','爆率','样本','毕业','实测','MOD','统计'],
     facts:[run.description,run.hits?'成品出现于第 '+run.hitNumbers.join('、')+' 封。设计稿不计入成品。':'本次没有直接获得成品。设计稿不计入成品。',
       run.batches.map(b=>b.stage+' '+b.trials+' 封出 '+b.hits+' 件').join('，')+'。']})
-  const shopTopic=guide.entries.find(x=>x.id==='dark-shop')
-  if (shopTopic) {
-    const {shop,noStore,checked}=darkCatalog()
-    shopTopic.facts.unshift('商店清单的整批核对日为 '+checked+'。已记录 '+shop.length+
-      ' 种可兑换密函，另有 '+noStore.length+' 种未见商店入口。具体价格和单条核对日见 dark_catalog。')
-  }
   const term=args.query?.trim()??''
   const routes=term.startsWith('数据来源')
   const matches=matcher(routes ? term.slice(4) : term)
@@ -82,85 +73,33 @@ export function gameInfo(args={}) {
     ...(!items.length && {note:'本地资料未收录匹配内容，可换更短的关键词。'})}
 }
 
-function privateArchive(file) {
-  try {return read(file)}
+function inventoryArchive() {
+  try {return read('data/inventory.local.json')}
   catch (e) {
     if (e.code==='ENOENT') return null
     throw new Error('库存快照读取失败，请先核实本机数据')
   }
 }
 
-function inventoryArchive() {
-  return {archive:privateArchive('data/inventory.local.json'),snapshot:privateArchive('data/dark.local.json')}
-}
-
 // Dates without a time refer to the start of the stated day in China.
 const time=value=>Date.parse(value.length===10 ? value+'T00:00:00+08:00' : value)
 const newer=(a,b)=>!b || time(a.checked)>=time(b.checked)
-function details(item,{edition,catalog,darkOffers,archive,snapshot,includeInventory}) {
+function details(item,{edition,archive,includeInventory}) {
   const observed=loadObservation(item)
-  const dark=item.category==='角色' && item.element===catalog.element
-  const offer=dark && darkOffers.get(item.target)
-  let shop=null
-  if (offer) shop={checked:offer.checked??catalog.checked,source:offer.source??catalog.source,
-    seen:true,unitClues:offer.cost??catalog.cost}
-  else if (dark && catalog.noStore.includes(item.target))
-    shop={checked:catalog.noStoreChecked?.[item.target]??catalog.checked,
-      source:'委托密函 → 魔之楔 → 获取途径，未见商店入口',seen:false,unitClues:null}
-  if (observed && newer(observed.shop,shop)) shop=observed.shop
-  if (offer) shop={...shop,number:offer.number}
-  const row={checked:edition.checked,...item,shop}
+  const row={checked:edition.checked,...item,shop:observed?.shop??null}
   if (includeInventory) {
     const initial=archive?.items.find(x=>same(x,item))
-    let inventory=initial ? {checked:initial.checked??archive.checked,source:initial.source??archive.source,
+    const inventory=initial ? {checked:initial.checked??archive.checked,source:initial.source??archive.source,
       owned:initial.owned,letters:initial.letters??null,highestLevel:initial.highestLevel??null,
       craftable:initial.craftable??null} : null
-    // A price check and an inventory inspection can happen on different dates.
-    const saved=dark && snapshot?.element===item.element && snapshot.shop.find(x=>x.target===item.target)
-    if (saved && saved.copies!=null) {
-      const stock={checked:saved.inventoryChecked??snapshot.checked,source:snapshot.source,
-        owned:saved.copies,letters:saved.letters??null,highestLevel:saved.highestLevel??null}
-      if (newer(stock,inventory)) {
-        if (stock.checked===inventory?.checked && inventory.craftable!=null) {
-          stock.craftable=inventory.craftable
-          stock.craftableSource=inventory.source
-        }
-        inventory=stock
-      }
-    }
-    if (observed && newer(observed.inventory,inventory)) inventory=observed.inventory
-    row.inventory=inventory
+    row.inventory=observed && newer(observed.inventory,inventory) ? observed.inventory : inventory
   }
   return row
-}
-
-// The public catalogue keeps its fixed ordering and prices.
-// Join the latest private stock only for an explicit account inventory request.
-export function darkInventory(state) {
-  const catalog=darkCatalog()
-  const darkOffers=new Map(catalog.shop.map(x=>[x.target,x]))
-  const {items,...edition}=read('data/mods.json')
-  const context={edition,catalog,darkOffers,...inventoryArchive(),includeInventory:true}
-  for(const item of items){
-    if(item.category!=='角色'||item.element!==catalog.element||!darkOffers.has(item.target))continue
-    const {inventory}=details(item,context)
-    if(inventory)Object.assign(darkOffers.get(item.target),{copies:inventory.owned,letters:inventory.letters,
-      highestLevel:inventory.highestLevel,inventoryChecked:inventory.checked})
-  }
-  const {snapshot}=context
-  if(Number.isSafeInteger(snapshot?.clues)&&snapshot.clues>=0)
-    Object.assign(catalog,{clues:snapshot.clues,cluesChecked:snapshot.cluesChecked??snapshot.checked})
-  if(Number.isSafeInteger(state.clues)&&state.clues>=0&&state.cluesChecked&&
-      (!catalog.cluesChecked||time(state.cluesChecked)>time(catalog.cluesChecked)))
-    Object.assign(catalog,{clues:state.clues,cluesChecked:state.cluesChecked})
-  return catalog
 }
 
 export function modInfo(args={}) {
   validate(args,properties)
   const {items,...edition}=read('data/mods.json')
-  const catalog=darkCatalog()
-  const darkOffers=new Map(catalog.shop.map(x=>[x.target,x]))
   const {target='',element,category,query,shopOnly,includeInventory,offset=0,limit=10}=args
   const name=nameKey(target), matches=matcher(query)
   if (target && !name) throw new Error('请输入魔之楔名称')
@@ -168,21 +107,17 @@ export function modInfo(args={}) {
     nameKey(x.target).includes(name) && matches([x.target,x.category,x.element+'属性',x.tendencyIcon,...x.stats,x.effect,...x.sources]))
   const exact=found.filter(x=>nameKey(x.target)===name)
   if (exact.length) found=exact
-  const context={edition,catalog,darkOffers,includeInventory,...(includeInventory && inventoryArchive())}
-  if (shopOnly) {
-    found=found.filter(x=>details(x,context).shop?.seen)
-    if (element===catalog.element) {
-      const order=x=>darkOffers.get(x.target)?.number??Infinity
-      found.sort((a,b)=>order(a)-order(b))
-    }
-  }
-  const page=found.slice(offset,offset+limit).map(x=>details(x,context))
+  const context={edition,includeInventory,archive:includeInventory?inventoryArchive():null}
+  const describe=item=>details(item,context)
+  if (shopOnly) found=found.map(describe).filter(x=>x.shop?.seen)
+  const page=found.slice(offset,offset+limit)
   return {...edition,live:false,total:found.length,offset,nextOffset:found.length>offset+limit ? offset+limit : null,
-    ambiguous:!!name && found.length>1,items:page,
-    ...(!found.length && {note:'本次金色图鉴或筛选范围内无匹配，不能据此判断游戏中不存在。'})}
+    ambiguous:!!name && found.length>1,items:shopOnly?page:page.map(describe),
+    ...(!found.length && {note:shopOnly?'本机没有符合筛选条件的已确认商店记录。可用 gold_mod 按全名和属性只读核对。'
+      :'本次金色图鉴或筛选范围内无匹配，不能据此判断游戏中不存在。'})}
 }
 
-// Attach a reference only after the game run. The action planner never reads the archive.
+// Only an unambiguous, confirmed result may replace this target's observation.
 export function annotateInspection(result,options,dir) {
   const m=result.mod
   if (!result.ok || !m || !['inspect','complete','verified','refilled','farmed'].includes(m.outcome) ||

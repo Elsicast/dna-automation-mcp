@@ -9,7 +9,6 @@ import { annotateInspection } from './lookup.mjs'
 import { recordBalance,recordLetter,recordRotations,recordMaterial } from './observations.mjs'
 import { optionsFor } from './commission.mjs'
 import { RunProgress,reconcile,previewQueue,pendingBattle } from './progress.mjs'
-export { catalog } from './lookup.mjs'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const files = new Set(['vision.js','controls.js','game.js','marks.json','modmarks.json','mod-plan.js','mod-game.js','mod-actions.js','enhance.js','leave.js','asset.js','launch.js','breakthrough.js','breakthrough-marks.json'])

@@ -117,6 +117,26 @@ test('同律卡在制和到时都不算到账，只匹配同名同类别、属�
   assert.deepEqual(find(compose(verified,{...state,forge},now)),base)
 })
 
+test('各属性商店未核实先只读，已有记录的目标重算时不重复识别',()=>{
+  for(const element of ['水','火','风','雷','光','暗']){
+    const name='示例魔之楔'
+    const item={name,rarity:'金',category:'角色',element,goal:10,sources:['密函'],owned:0,letters:0,shop:null}
+    const plan={...verified,guide:{...local,element},role:{action:'已满溯'},weapons:[],mods:[item]}
+    const current=()=>agenda(plan,{maxClues:10,spent:0},now)
+    const unknown=current()
+    assert.equal(unknown.candidates.length,0)
+    assert.deepEqual(unknown.checks.map(r=>[r.target,r.element,r.execute,r.maxClues]),[[name,element,false,0]])
+    assert.throws(()=>requestFor(plan,{target:name,execute:true,maxClues:10},now),/商店入口/)
+    item.shop={seen:false,unitClues:null}
+    assert.equal(current().candidates.length,0)
+    assert.equal(current().checks.length,0)
+    item.shop={seen:true,unitClues:10}
+    const verifiedShop=current()
+    assert.equal(verifiedShop.checks.length,0)
+    assert.equal(verifiedShop.candidates[0].route.element,element)
+  }
+})
+
 test('在制的角色金卡不进可购买和开函队列，另一个目标可继续',()=>{
   const card={rarity:'金',category:'角色',element:'暗',goal:10,owned:0,letters:2,
     sources:['密函'],shop:{seen:true,unitClues:10}}
@@ -237,7 +257,7 @@ test('灵活查整套时只用仍有缺口的商店目标，预算与材料来�
     recipe:[{name:'设计稿·'+weapon,via:'武器密函',need:1,owned:0}]})
   const plan=compose(verified,a,now)
   const mod=plan.mods.find(x=>x.name===target)
-  Object.assign(mod,{owned:0,letters:0,action:'候选购买'})
+  Object.assign(mod,{owned:0,letters:0,shop:{seen:true,unitClues:10},action:'候选购买'})
   const args={target,execute:true,maxRounds:4,maxClues:30,flexible:true}
   const r=stepRequest(plan,args,now)
   const flexibleFirst=stepRequest(plan,{...args,firstCopy:true},now)
