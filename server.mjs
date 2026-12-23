@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 import {createInterface} from 'node:readline'
-import {BrowserJob,launch} from './bridge.mjs'
-import {lookupTools,modInfo,gameInfo} from './lookup.mjs'
-import {graduateTools,planTool,stepTool} from './graduate-tools.mjs'
-import {planFromBuild} from './graduation.mjs'
-import {resolveBuild} from './build-source.mjs'
-import {GraduationJob,stopCampaign} from './campaign.mjs'
-import {limits,preview} from './campaign-plan.mjs'
-import {progressStatus} from './progress.mjs'
+import {BrowserJob,launch} from './src/runtime/bridge.mjs'
+import {lookupTools,modInfo,gameInfo} from './src/catalog/lookup.mjs'
+import {graduateTools,planTool,stepTool} from './src/graduation/graduate-tools.mjs'
+import {planFromBuild} from './src/graduation/graduation.mjs'
+import {resolveBuild} from './src/graduation/build-source.mjs'
+import {GraduationJob,stopCampaign} from './src/graduation/campaign.mjs'
+import {limits,preview} from './src/graduation/campaign-plan.mjs'
+import {progressStatus} from './src/runtime/progress.mjs'
 const schema=(properties,required=[])=>({type:'object',properties,required,additionalProperties:false})
 const version='2.3.15'
 const tools=[

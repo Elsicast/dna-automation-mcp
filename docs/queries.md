@@ -7,9 +7,9 @@
 ## 按名称、属性或词条查魔之楔
 
 ```bash
-node lookup.mjs mod '炽灼·决断' 暗
-node lookup.mjs mod '{"category":"角色","element":"暗","query":"技能威力"}'
-node lookup.mjs mod '{"element":"光","shopOnly":true,"limit":30}'
+node cli/lookup.mjs mod '炽灼·决断' 暗
+node cli/lookup.mjs mod '{"category":"角色","element":"暗","query":"技能威力"}'
+node cli/lookup.mjs mod '{"element":"光","shopOnly":true,"limit":30}'
 ```
 
 在 MCP 客户端使用 `mod_info`，参数与命令行的 JSON 写法相同。
@@ -35,7 +35,7 @@ node lookup.mjs mod '{"element":"光","shopOnly":true,"limit":30}'
 ### 本机库存和实时库存
 
 ```bash
-node lookup.mjs mod '{"target":"契约者之炽灼·决断","element":"暗","includeInventory":true}'
+node cli/lookup.mjs mod '{"target":"契约者之炽灼·决断","element":"暗","includeInventory":true}'
 ```
 
 `inventory` 下的 `owned`、`letters`、`highestLevel`、`craftable` 分别是持有件数、密函数、最高等级和可铸造数。值为 `null` 或缺少字段表示未知，只有明确显示 0 才表示数量为零。
@@ -49,10 +49,10 @@ node lookup.mjs mod '{"target":"契约者之炽灼·决断","element":"暗","inc
 ## 查玩法、概率和来源
 
 ```bash
-node lookup.mjs guide
-node lookup.mjs guide 密函概率
-node lookup.mjs guide 探险 快速破解
-node lookup.mjs guide 数据来源 库存
+node cli/lookup.mjs guide
+node cli/lookup.mjs guide 密函概率
+node cli/lookup.mjs guide 探险 快速破解
+node cli/lookup.mjs guide 数据来源 库存
 ```
 
 对应的 MCP 工具是 `game_info`。传空对象可列出主题，传 `{"query":"密函概率"}` 查看内容。以「数据来源」开头时，结果会侧重说明采集方法和核对日期。
@@ -63,13 +63,13 @@ node lookup.mjs guide 数据来源 库存
 
 ```bash
 # 在终端查看 Markdown
-node graduation.mjs 贝蕾妮卡 --offline
+node cli/graduation.mjs 贝蕾妮卡 --offline
 
 # 提供给其他程序处理
-node graduation.mjs 苏乙 --offline --json
+node cli/graduation.mjs 苏乙 --offline --json
 
 # 保存到 docs/贝蕾妮卡.local.md，会覆盖同名本机计划
-node graduation.mjs 贝蕾妮卡 --offline --save
+node cli/graduation.mjs 贝蕾妮卡 --offline --save
 ```
 
 MCP 工具 `graduation_plan` 接受角色全名和[已登记的简称](../data/builds.json)。例如 `{"character":"贝雷","refresh":false}` 会使用贝蕾妮卡的内置配卡。需要写入本机时再加 `save: true`。

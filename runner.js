@@ -39,19 +39,19 @@ async function runDna(tools, request = {mode: 'daily'}, progress) {
   const material=request.mode==='调停'||request.mode==='角色突破'
   const routes=request.routes
   const [vision, controls, game, marks, extras] = await Promise.all(
-    ['vision.js', 'controls.js', 'game.js', 'marks.json', 'modmarks.json'].map(read))
-  const breakthrough=material ? await read('breakthrough.js') : ''
-  const plan = mod||material ? await read('mod-plan.js') : ''
+    ['src/game/vision.js', 'src/game/controls.js', 'src/game/game.js', 'assets/marks.json', 'assets/modmarks.json'].map(read))
+  const breakthrough=material ? await read('src/game/breakthrough.js') : ''
+  const plan = mod||material ? await read('src/game/mod-plan.js') : ''
   const routing=mod ? eval('(() => {' + plan + '\nreturn {chooseRoute,renewRoute}})()') : null
   // Mixed routes send both controllers in one expression. Keep line breaks
   // for automatic semicolon insertion and preserve any multi-line literals.
-  const modGame = mod ? (await Promise.all(['mod-game.js','mod-actions.js',
-    ...(routes?['asset.js','enhance.js']:[asset?'asset.js':'enhance.js'])].map(read)))
+  const modGame = mod ? (await Promise.all(['src/game/mod-game.js','src/game/mod-actions.js',
+    ...(routes?['src/game/asset.js','src/game/enhance.js']:[asset?'src/game/asset.js':'src/game/enhance.js'])].map(read)))
     .map(src=>src.includes('`') ? src : src.replace(/^[ \t]+/gm,'')).join('\n') : ''
   const options = mod ? eval('(() => {' + plan + '\nreturn '+(asset?'assetOptions':'modOptions')+'})()')(request)
     : eval('(() => {' + game + '\nreturn optionsFor})()')(request)
-  const leave=eval('('+await read('leave.js')+')')
-  const launch=eval('('+await read('launch.js')+')')()
+  const leave=eval('('+await read('src/game/leave.js')+')')
+  const launch=eval('('+await read('src/game/launch.js')+')')()
   const maxQueueMinutes=launch.limit(request.maxQueueMinutes)
   const regions = JSON.stringify(JSON.parse(marks))
   const tab = reuse?{tabId:reuse}:await call('preview_open', {profileId:'default', open:false, reuseExistingTab:false})
@@ -109,7 +109,7 @@ async function runDna(tools, request = {mode: 'daily'}, progress) {
     await ui('window.dnaMarks = ' + regions + '; window.dnaScreen=(()=>{\n'+vision+'\nreturn GameScreen})(); true')
     await ui('Object.assign(window.dnaMarks,' + JSON.stringify(JSON.parse(extras)) + '); true')
     if(material){
-      const items=Object.entries(JSON.parse(await read('breakthrough-marks.json')))
+      const items=Object.entries(JSON.parse(await read('assets/breakthrough-marks.json')))
       for(let i=0;i<items.length;i+=10)
         await ui('Object.assign(window.dnaMarks,'+JSON.stringify(Object.fromEntries(items.slice(i,i+10)))+'); true')
     }

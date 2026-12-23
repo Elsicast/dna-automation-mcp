@@ -4,10 +4,10 @@
 
 ## T3 操作
 
-从项目根目录启动 T3 会话，在 functions.exec 中读取 operator.js 并保留函数，先只开新标签。内部第一步是 preview_status。使用默认资料、640×360 的网页和已有登录状态。
+从项目根目录启动 T3 会话，在 functions.exec 中读取 [operator.js](../src/runtime/operator.js) 并保留函数，先只开新标签。内部第一步是 preview_status。使用默认资料、640×360 的网页和已有登录状态。
 
 ```js
-const s=await tools.exec_command({cmd:'cat operator.js'})
+const s=await tools.exec_command({cmd:'cat src/runtime/operator.js'})
 store('op','('+s.output+')')
 await eval(load('op'))('open')
 ```

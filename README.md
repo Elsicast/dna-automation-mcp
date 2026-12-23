@@ -4,7 +4,7 @@
 
 **查资料和做离线计划只需 Node.js。** 实时核对密函商店、查询库存、领取日常奖励和自动刷本需要 T3 Code 的共享浏览器。
 
-[快速开始](#快速开始) · [接入 MCP](#接入-mcp) · [查询与配卡](docs/queries.md) · [云游戏自动化](docs/automation.md)
+[快速开始](#快速开始) · [接入 MCP](#接入-mcp) · [查询与配卡](docs/queries.md) · [云游戏自动化](docs/automation.md) · [项目结构](#项目结构)
 
 ## 快速开始
 
@@ -13,7 +13,7 @@
 ```bash
 git clone https://github.com/Elsicast/dna-automation-mcp.git
 cd dna-automation-mcp
-node lookup.mjs mod '炽灼·决断' 暗
+node cli/lookup.mjs mod '炽灼·决断' 暗
 ```
 
 这条命令会返回 **契约者之炽灼·决断** 的 JSON 记录。可以用下表核对查询结果。
@@ -26,13 +26,13 @@ node lookup.mjs mod '炽灼·决断' 暗
 
 ```bash
 # 哪些光属性魔之楔能提高技能威力？
-node lookup.mjs mod '{"element":"光","query":"技能威力"}'
+node cli/lookup.mjs mod '{"element":"光","query":"技能威力"}'
 
 # 查看游戏内的密函概率说明
-node lookup.mjs guide 密函概率
+node cli/lookup.mjs guide 密函概率
 
 # 用内置攻略生成 Markdown 格式的配卡清单
-node graduation.mjs 贝蕾妮卡 --offline
+node cli/graduation.mjs 贝蕾妮卡 --offline
 ```
 
 仓库收录了 **218 张金色魔之楔**，涵盖水、火、风、雷、光、暗和通用卡，数值取自图鉴 +5 预览。内置配卡目前覆盖 **贝蕾妮卡** 和 **苏乙**。首次使用时，计划会把未知库存标为待核，暂不计算对应缺口。
@@ -52,7 +52,7 @@ node graduation.mjs 贝蕾妮卡 --offline
 }
 ```
 
-在仓库根目录运行 `node -p "require('node:path').resolve('server.mjs')"` 可获得完整路径。更新代码后，请在运行中的任务结束后重新连接 MCP，刷新工具列表。
+在仓库根目录运行 `node -p "require('node:path').resolve('server.mjs')"` 可获得完整路径。连接后可以直接提问。
 
 > 用 dna 查一下暗属性的「炽灼·决断」，列出词条、耐受值和获取途径。
 >
@@ -86,6 +86,25 @@ node graduation.mjs 贝蕾妮卡 --offline
 - `commission` **调用后会直接执行**，没有预览模式。
 - `graduation_run` 默认预览。开启 `execute: true` 后，若省略 `maxRounds` 和 `maxClues`，整套任务的总场次与线索支出均不限额。
 
+## 项目结构
+
+根目录保留四个外部入口。[server.mjs](server.mjs) 启动 MCP 服务，[dsh-adapter.mjs](dsh-adapter.mjs) 集成 dsh，[client.js](client.js) 和 [runner.js](runner.js) 供 T3 脚本调用。
+
+| 目录 | 内容 |
+| --- | --- |
+| [cli/](cli/) | 命令行工具，可查询图鉴、生成计划、查看进度、估算掉率和校验数据 |
+| [src/catalog/](src/catalog/) | 图鉴检索、资料校验和密函用量估算 |
+| [src/graduation/](src/graduation/) | 社区攻略解析、配卡规划和毕业任务调度 |
+| [src/runtime/](src/runtime/) | 浏览器通信、本机库存和任务进度 |
+| [src/game/](src/game/) | 在游戏页面运行的画面识别、操作和关卡脚本 |
+| [assets/](assets/)、[ocr/](ocr/) | 界面识别模板和 Python 文字识别脚本 |
+| [data/](data/) | 金色图鉴、玩法资料和内置配卡 |
+| [docs/](docs/)、[tests/](tests/) | 使用指南和离线测试 |
+
+### 从旧版升级
+
+请等运行中的任务结束后再更新代码并重新连接 MCP。服务和 dsh 的配置路径沿用原值。命令行脚本移到了 `cli/`，例如查看最近进度用 `node cli/progress.mjs`。已有库存、任务进度和本机计划保留在原目录，无需迁移。
+
 ## 数据与贡献
 
 库存、毕业计划和任务记录保存在本机的 `*.local` 目录或 `*.local.*` 文件中，已由 [.gitignore](.gitignore) 排除。反馈问题时请隐去账号、登录信息和个人记录。
@@ -96,6 +115,6 @@ node graduation.mjs 贝蕾妮卡 --offline
 提交资料修订时请注明游戏内出处和核对日期。在仓库根目录运行以下命令可校验数据并执行离线测试。
 
 ```bash
-node data.mjs check
-node --test --test-concurrency=1 *.test.*
+node cli/data.mjs check
+node --test --test-concurrency=1 tests/*.test.*
 ```

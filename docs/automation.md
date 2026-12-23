@@ -154,8 +154,8 @@
 
 | 操作 | 方法 |
 | --- | --- |
-| 查最近进度 | 调用 `status`，参数为 `{}`，或在仓库根目录运行 `node progress.mjs` |
-| 查指定任务 | 调用 `status` 并传 `{"job":"任务编号"}`，或运行 `node progress.mjs 任务编号` |
+| 查最近进度 | 调用 `status`，参数为 `{}`，或在仓库根目录运行 `node cli/progress.mjs` |
+| 查指定任务 | 调用 `status` 并传 `{"job":"任务编号"}`，或运行 `node cli/progress.mjs 任务编号` |
 | 停止 | 使用 T3 Code 的停止按钮。整套毕业也可用 `graduation_stop` 并传 `{"job":"原毕业编号"}` |
 | 恢复整套毕业 | 确认原任务已停止后，用 `graduation_run` 传 `{"character":"贝蕾妮卡","execute":true,"resume":"原毕业编号","waves":3}`。沿用原角色、构筑、预算、累计消耗与补刷设置 |
 

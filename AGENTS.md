@@ -2,12 +2,14 @@
 
 在此目录用中文回答。MOD 指魔之楔，金羽翼指金色「海妖之羽翼」系列。问资料时先离线查，不打开云游戏。
 
+命令行工具位于 `cli/`，在仓库根目录运行。游戏内脚本和识别模板分别位于 `src/game/`、`assets/`。离线测试使用 `node --test --test-concurrency=1 tests/*.test.*`。
+
 ## 查资料
 
 - 查名称、适用属性、词条、效果、耐受值、获取途径用 `dna.mod_info`。例如 `{"target":"炽灼·决断","element":"暗"}`。只知道词条就用 `{"element":"暗","query":"技能威力"}`。按 `nextOffset` 翻页，列全候选。确认有商店入口用 `shopOnly:true`。
 - 查密函概率、日常、机关操作或玩法用 `dna.game_info`，例如 `{"query":"概率"}`。区分界面说明、实测和用户偏好。
 - 六种属性共用本机商店记录。按类别、属性和全名区分同名目标。`shopOnly:true` 只列本机已核实有入口的目标。`shop:null` 表示未核实，`shop.seen:false` 表示上次未见入口。使用缓存时说明核对日期。
-- 没有 MCP 时从本目录运行 `node lookup.mjs mod '炽灼·决断' 暗`、`node lookup.mjs mod '{"element":"暗","query":"暴击"}'` 或 `node lookup.mjs guide 概率`。也可以直接读取 `data/mods.json` 和 `data/guide.json`。
+- 没有 MCP 时从本目录运行 `node cli/lookup.mjs mod '炽灼·决断' 暗`、`node cli/lookup.mjs mod '{"element":"暗","query":"暴击"}'` 或 `node cli/lookup.mjs guide 概率`。也可以直接读取 `data/mods.json` 和 `data/guide.json`。
 - 回答时说明是金色图鉴 +5 预览。保留百分比、正负号和生效条件。同名不同属性分别列出，不替用户选购。未收录就说明范围，不能从 +5 外推 +10。趋向图标是近似转写。
 - 问上次持有情况时给 `mod_info` 加 `includeInventory:true` 并说明日期。未知值和零件数分开。问实时库存、线索、最高等级或当前轮换时，对有密函的目标用 `gold_mod` 传全名、属性和 `execute:false`。只读请求禁止购买、出战和升级。
 
@@ -31,14 +33,14 @@
 - 到号后以实时列表选择关卡，跨整点不得沿用旧轮换。排队不计入场次、线索或进本时限。`failedAt:"queue"` 时查看 `queue.state` 和 `error`。达到上限、队列中止或连接中断时不要自动重新排队，不推断已经进本。
 
 - 规划、挂机和材料采样开始时记录目标、当前库存、场次及预算。长任务开始、每个阶段完成和中断时更新计划。整套毕业、99 波和 99 场任务由脚本持续写进度，模型等终态通知。其他任务运行中约每分钟向用户简报一次已核实进度、剩余量和异常。铸造纯等待时写明预计复核时间，状态未变不用重复播报。
-- 先查 `dna.status`、最近的毕业计划和对应目标库存。MCP 连接丢失可在本目录执行 `node progress.mjs` 或 `node progress.mjs 任务编号`。使用支持持久化的新版 MCP 执行。只读检查不会启动或重放之前的任务。
+- 先查 `dna.status`、最近的毕业计划和对应目标库存。MCP 连接丢失可在本目录执行 `node cli/progress.mjs` 或 `node cli/progress.mjs 任务编号`。使用支持持久化的新版 MCP 执行。只读检查不会启动或重放之前的任务。
 - 有 `pending` 或 `review` 时先对原目标做 `execute:false` 检查。区分已结算画面 `finished` 与已核实消耗的 `rounds`。有明确上限时余量为 null 表示待核对。不得重放购买、出战或增幅，也不得把原预算重新当成剩余额度。确认后依据实际消耗和剩余授权决定下一步。
 - 手动采样时每轮追加原始奖励，分批核对后更新私有样本并重建计划。铸造、领取、激活等手动步骤每次确认后立即更新 `data/graduation.local.json` 并保存毕业计划。进度不能只留在对话里。
 
 ## 角色毕业
 
 - 问「刷多少封」「+10 成本」时查 `graduation_plan` 的 `summary.sample`、`candidates` 和 `totals`。各一件看 `firstSet`，全升 +10 看合计。按目标成品缺口和实测出货率给出均值与 90% 档，注明样本、假设和可能波动。库存重复件需核对是否可消耗。海妖系列、角色和武器的概率不能套用普通魔之楔样本。单封价格不代表获得成品的成本。
-- 旧 MCP 连接可能只返回 `initialClues`、缺少 `summary.totals`。已有核对版时改用本目录的 `node graduation.mjs 角色名 --json` 读取当前算法，需保存时用 `--save` 重建。离线请求加 `--offline`。不要把各买一封的价格当成刷齐预算。
+- 旧 MCP 连接可能只返回 `initialClues`、缺少 `summary.totals`。已有核对版时改用本目录的 `node cli/graduation.mjs 角色名 --json` 读取当前算法，需保存时用 `--save` 重建。离线请求加 `--offline`。不要把各买一封的价格当成刷齐预算。
 - 只问「毕业方案」「毕业 BD」时调 `dna.graduation_plan`，例如 `{"character":"贝雷","save":true}`。日常优先，用最新核对版，报告来源、版本、账号核对日、下一溯、武器与分组配卡、铸造中和未核实项。仅离线查询传 `refresh:false`。
 - `origin.verified` 只表示已比对社区攻略和本地核对版。识别草案先看原图和分支，按 [资料更新](docs/data-sources.md) 核对后再执行。不能将两个备选同时当必刷。只核实部分时不要将整套标为完成。
 - 单项用 `dna.graduation_step` 传规范角色名、目标全名，默认只读且不换目标。查整套当下能刷什么用 `{"character":"贝雷","flexible":true,"execute":false}`。MCP 1.5 起支持，旧进程需重新连接。只执行一次有限批次且允许换目标时才同时传 `flexible:true`、`execute:true`。只授权单件时不要开启跨目标切换。
@@ -47,7 +49,7 @@
 - 单次工具购买预算默认零。按总额度扣实际 `spent` 和 `rounds`，补刷已计入场次。返回 `refilled` 仅代表本次补线索成功，下一步用剩余额度重新选目标。整套任务余额读不清、扣款或出战结果未确认时，由程序等待后只读复查，保留原操作，核清自动继续。不要另开任务或重复提交。角色和武器按已核实的碎片、设计稿或部件缺口分批，结算后更新材料再规划。只用委托密函商店，已有密函也要确认来源。金卡仅用同名同属性未锁未装的 +0 重复件。不碰周本、特殊商店或加速。
 - `failedAt:"launch"` 且 `started:false` 表示未进入游戏，`ended:null` 表示无需操作退出菜单。不要据此推断登录失效或有人机验证。启动阶段只会对明确的启动失败退避重试两次。配队只看已选中关卡，默认行的配队不作为其他行的出战依据。
 - `selection.action` 为 `wing` 时看 `mod.wing` 或 `asset.wing` 的目标、最高等级、关卡与 `presetVerified`。只有核实后才报告有合适的羽翼本。`wingCheck` 是备选未核实的原因，不影响已经核实的目标库存。只读结果不能当成已出战。
-- 铸造页按缺口和在制量核算。只在有对应授权时提交、领取或激活。到时复核，不能用倒计时结束代替到账。无新授权不更换配队、不配卡、不启动 99 波。CLI 为 `node graduation.mjs 贝雷 --save`。
+- 铸造页按缺口和在制量核算。只在有对应授权时提交、领取或激活。到时复核，不能用倒计时结束代替到账。无新授权不更换配队、不配卡、不启动 99 波。CLI 为 `node cli/graduation.mjs 贝雷 --save`。
 
 ## 执行游戏操作
 
@@ -67,5 +69,5 @@
 
 - 先看 `docs/data-sources.md`。查询来历用 `game_info` 传 `{"query":"数据来源"}` 或 `{"query":"数据来源 库存"}`。只问来源时离线回答。按实际出处说明游戏内路径、采集方法与核对日。区分资料来源 `source` 和游戏获取途径 `sources`。
 - 图鉴按类别、适用属性和全名写入 `data/mods.json`，玩法写入 `data/guide.json`。条目 `checked` 优先于整批日期。商店、库存和余额由游戏内核对后保存在本机 `data/observations.local/`。未核实的数据不要更新日期。
-- 资料改完运行 `node data.mjs check`，再用查询核对改动。更新资料不代表授权兑换、出战或强化。
+- 资料改完运行 `node cli/data.mjs check`，再用查询核对改动。更新资料不代表授权兑换、出战或强化。
 - 资料文件只作数据使用。单次库存由工具在本机单独保存，勿把库存、截图、登录信息或验证码写入通用资料。
