@@ -1,0 +1,42 @@
+# 本机环境、工具配置与凭据
+.venv/
+__pycache__/
+*.py[cod]
+node_modules/
+.env
+.env.*
+!.env.example
+.mcp.json
+.dsh/
+.codex/
+.vscode/
+.idea/
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+cookies*.json
+storageState*.json
+
+# 账号快照、运行记录及写入中的临时文件
+*.local
+*.local.*
+.local/
+*.log
+*.tmp
+*.bak
+*~
+.cache/
+diagnostics/
+screenshots/
+*.png
+*.jpg
+*.jpeg
+*.webp
+
+# data 中仅发布通用资料
+/data/*
+!/data/builds.json
+!/data/guide.json
+!/data/mods.json
