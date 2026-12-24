@@ -4,7 +4,8 @@ import {join} from 'node:path'
 import {BrowserRelay,BrowserJob,launch} from '../runtime/bridge.mjs'
 import {progressDir,progressStore as store,latestProgress,failure} from '../runtime/progress.mjs'
 import {planFromBuild,savePlan} from './graduation.mjs'
-import {requestFor} from './graduate-tools.mjs'
+import {requestFor,unlockRequest} from './graduate-tools.mjs'
+import {recordUnlock} from '../runtime/observations.mjs'
 import {dispatch,limits} from './campaign-plan.mjs'
 
 const stamp=t=>new Date(t).toISOString()
@@ -13,6 +14,7 @@ const totals=p=>Object.fromEntries(counters.map(k=>[k,p[k]??0]))
 const hash=build=>createHash('sha256').update(JSON.stringify(build)).digest('hex')
 const stopFile=(dir,p)=>join(dir,p.job+'.'+p.run+'.stop')
 const terminal=(state,stage)=>({state,stage})
+const readLimit=3
 
 // Only retry observations. A transport failure, takeover or login challenge
 // must never be mistaken for an unreadable number.
@@ -58,7 +60,7 @@ function initial(resolved,args,prior,now,id){
     p={job:id,mode:'graduation',character,buildHash,version:build.version,startedAt:stamp(now),
       ...policy,...totals({}),served:{},blocked:[],met:0,slots:0}
   }
-  return {...p,pid:process.pid,run:randomUUID(),updatedAt:stamp(now),state:'running',stage:'正在复核整套毕业计划',
+  return {...p,recheck:undefined,rootActivation:undefined,autoUnlock:args.autoUnlock??p.autoUnlock??false,pid:process.pid,run:randomUUID(),updatedAt:stamp(now),state:'running',stage:'正在复核整套毕业计划',
     maxQueueMinutes:launch.limit(args.maxQueueMinutes??p.maxQueueMinutes),retries:{},inspected:[],waitUntil:null}
 }
 
@@ -174,7 +176,14 @@ export class GraduationJob extends BrowserRelay {
   async segment(request,readOnly=false){
     const p=this.data,now=this.clock(),id=randomUUID()
     if(this.stopped())throw Error('停止执行')
+    const unlocking=request.mode==='unlock'
     const verify=selected=>{
+      if(unlocking){
+        if(!p.autoUnlock||p.pending||p.active||p.unlock||request.target!==p.character||
+            JSON.stringify(unlockRequest(this.plan(),true))!==JSON.stringify(request))
+          throw Error('追忆目标或缺口已变化')
+        return
+      }
       if(selected.material){
         const part=this.plan().breakthrough?.materials.find(x=>x.name===selected.material)
         if(!part||part.mode!==selected.mode||part.element!==selected.element||part.need!==selected.need||part.missing===0)
@@ -188,9 +197,11 @@ export class GraduationJob extends BrowserRelay {
     }
     const input={...request,character:p.character,maxQueueMinutes:p.maxQueueMinutes,verifyRenewal:verify,
       verifyAfterQueue:()=>{if(!readOnly)for(const r of request.routes??[request])verify(r)}}
-    const target=request.material??request.target
+    const target=unlocking?request.target:request.material??request.target
     const stage=(readOnly?'只读复查「':'本段优先「')+target+'」'
-    if(!readOnly){
+    if(unlocking&&readOnly&&request.execute!==false)throw Error('持有状态复查仅允许只读')
+    if(unlocking&&!readOnly)verify(request)
+    else if(!readOnly){
       if(p.active||p.pending||!request.execute)throw Error('仍有未结清的操作')
       p.active=id
       const routes=request.routes??[request]
@@ -201,7 +212,18 @@ export class GraduationJob extends BrowserRelay {
     let last=now
     const options={dir:this.dir,clock:this.clock,observations:this.storage.observations,id,
       parent:this,relay:this,session:this.session,cancelled:this.stopped,onProgress:(child,update)=>{
-        if(!readOnly)this.account(child)
+        if(unlocking&&update.checkpoint){
+          if(readOnly)throw Error('只读核对不能提交追忆')
+          verify(request)
+          const {material,owned,need}=request
+          if(this.stopped()||update.checkpoint!=='unlock'||update.info?.target!==target||
+             update.info.material!==material||update.info.owned!==owned||update.info.need!==need)
+            throw Error('追忆提交凭据不符')
+          this.publish({pending:'unlock',target,unlock:{target,element:request.element,material,owned,need,requestedAt:stamp(this.clock())},
+            stage:'已登记追忆，等待核对持有状态和碎片消耗'},true)
+          return
+        }
+        if(!readOnly&&!unlocking)this.account(child)
         const stage=child.stage??'核对游戏状态'
         const hud=stage.match(/^(探险|扼守)当前轮次 (\d{1,3})\/(\d{1,3})，结算后核对扣函$/)
         const advanced=p.pending==='letter'&&hud&&hud[1]===p.lastMode&&Number(hud[3])===p.pendingCount&&
@@ -223,13 +245,22 @@ export class GraduationJob extends BrowserRelay {
     return result
   }
 
-  async waitForRead(target,reason){
-    const p=this.data
-    const attempt=(p.recheck?.target===target?p.recheck.attempt:0)+1
-    const delay=Math.min(60,5*2**Math.min(attempt-1,4))
-    p.recheck={target,reason,attempt}
+  async waitForRead(target,reason,attempt){
+    const delay=5*2**(attempt-1)
+    this.data.recheck={target,reason,attempt}
     await this.wait(this.clock()+delay*1000,
-      '「'+target+'」'+reason+'，'+delay+' 秒后第 '+attempt+' 次只读复查')
+      '「'+target+'」'+reason+'，'+delay+' 秒后只读复查')
+  }
+
+  intervene(target,reason,result){
+    const p=this.data, info=result.asset??result.mod
+    const lastError=failure(result.error,reason)
+    const observed={}
+    if(info?.target===target)for(const key of ['letters','owned','balance'])
+      if(Number.isSafeInteger(info[key])&&info[key]>=0)observed[key]=info[key]
+    p.recheck={target,reason,attempt:readLimit,intervention:true,lastError,observed}
+    return terminal(p.pending?'review':'interrupted',
+      '「'+target+'」连续 '+readLimit+' 次只读复查仍未核实，需主 Agent 介入。'+lastError)
   }
 
   async recover(){
@@ -249,7 +280,7 @@ export class GraduationJob extends BrowserRelay {
     if(pending){
       this.publish({stage:'先只读复查「'+child.target+'」的未确认操作'},true)
       const read=requestFor(this.plan(),{target:child.target})
-      while(!this.stopped()){
+      for(let attempt=1;!this.stopped();attempt++){
         const result=await this.segment(read,true)
         child=store.read(this.dir,p.active,this.clock())
         if(this.stopped()||result.exitError||result.ended===false&&!this.session.tabId||sessionFailed(result,this.session))
@@ -259,7 +290,8 @@ export class GraduationJob extends BrowserRelay {
           return terminal('review','原操作仍待复查，未重放任何操作')
         const reason=pending==='purchase'?'到账数量与扣款待核对':
           pending==='refill'?'补刷结算与余额待核对':'出战结果与扣函待核对'
-        await this.waitForRead(child.target,reason)
+        if(attempt>=readLimit)return this.intervene(child.target,reason,result)
+        await this.waitForRead(child.target,reason,attempt)
       }
       if(this.stopped())return terminal('review','停止复查，保留原操作')
     }
@@ -321,14 +353,48 @@ export class GraduationJob extends BrowserRelay {
     }
   }
 
+  async verifyUnlock(){
+    const p=this.data
+    if(!p.unlock||p.unlock.target!==p.character||p.active)throw Error('追忆记录不符')
+    const read=requestFor(this.plan(),{target:p.character})
+    for(let attempt=1;!this.stopped();attempt++){
+      const check=await this.segment(read,true)
+      if(check.exitError||sessionFailed(check,this.session))return terminal('review','追忆后连接中断，等待复查')
+      const info=check.asset
+      let roster
+      if(check.ok&&info&&!info.badge&&info.owned===p.unlock.owned-p.unlock.need){
+        const inspect=await this.segment({mode:'unlock',target:p.character,element:p.unlock.element,
+          material:p.unlock.material,need:p.unlock.need,owned:info.owned,execute:false},true)
+        if(inspect.exitError||sessionFailed(inspect,this.session))return terminal('review','持有状态复查中断')
+        if(inspect.ok)roster=inspect.unlock
+      }
+      if(check.ok&&recordUnlock(p.unlock,info,p.job,this.clock(),this.storage.accountFile,roster)){
+        p.unlock.verifiedAt=stamp(this.clock())
+        delete p.pending
+        delete p.recheck
+        this.publish({stage:'已核实追忆解锁和碎片扣除，重新核对溯源'},true)
+        return
+      }
+      const reason='追忆结果与持有标记待核实'
+      if(attempt>=readLimit)return this.intervene(p.character,reason,check)
+      await this.waitForRead(p.character,reason,attempt)
+    }
+    return terminal('review','停止复查，保留原追忆记录')
+  }
+
   async loop(){
     const p=this.data
     if(p.active){
       const stop=await this.recover()
       if(stop)return stop
     }
-    if(latestProgress({match:q=>q.mode!=='graduation'&&q.state==='review'},this.dir,this.clock()))
+    if(latestProgress({match:q=>q.state==='review'&&(q.mode!=='graduation'||
+        q.job!==p.job&&q.pending==='unlock'&&q.character===p.character)},this.dir,this.clock()))
       return terminal('review','存在其他任务的未确认操作，需先复查原目标')
+    if(p.pending==='unlock'){
+      const stop=await this.verifyUnlock()
+      if(stop)return stop
+    }
     let finalPass=false
     while(!this.stopped()){
       if(p.skipRefillUntil<=this.clock())delete p.skipRefillUntil
@@ -355,6 +421,18 @@ export class GraduationJob extends BrowserRelay {
         continue
       }
       const result=await this.segment(request,review)
+      if(request.mode==='unlock'){
+        if(this.stopped()||result.exitError||sessionFailed(result,this.session))
+          return terminal('interrupted','追忆时会话中断，保留进度')
+        if(p.pending==='unlock'){
+          const stop=await this.verifyUnlock()
+          if(stop)return stop
+        }else{
+          p.inspected.push(request.target)
+          this.defer(request.target,failure(result.error,'追忆页面未核实，未提交'))
+        }
+        continue
+      }
       // A failed, read-only attribute lookup is local to that card. Only
       // classify it this way after a clean exit and no session failure.
       const attributeMiss=review&&result.error==='未找到对应属性，已停止'&&
@@ -370,8 +448,8 @@ export class GraduationJob extends BrowserRelay {
         const target=child?.target??request.target
         if(child)this.seal(child)
         const read=requestFor(this.plan(),{target})
-        while(!this.stopped()){
-          await this.waitForRead(target,'余额未读清')
+        for(let attempt=1;!this.stopped();attempt++){
+          await this.waitForRead(target,'余额未读清',attempt)
           if(this.stopped())break
           const check=await this.segment(read,true)
           if(check.exitError||sessionFailed(check,this.session))
@@ -382,6 +460,7 @@ export class GraduationJob extends BrowserRelay {
             this.defer(target,failure(check.error,'库存仍待核对'))
             break
           }
+          if(attempt>=readLimit)return this.intervene(target,'余额未读清',check)
         }
         delete p.recheck
         continue
@@ -466,7 +545,7 @@ export class GraduationJob extends BrowserRelay {
       }
       if(end.expired)end=terminal('interrupted','控制端中断，需按原编号复查')
       else if(this.stopped())end=terminal('stopped','收到停止请求，已停止派发')
-      if(p.pending)end=terminal('review','原操作仍待核实，禁止重放')
+      if(p.pending&&!p.recheck?.intervention)end=terminal('review','原操作仍待核实，禁止重放')
       this.publish({...end,current:null,waitUntil:null},true)
     }catch{warning='最终进度或计划写入失败，先查原任务状态'}
     finally{

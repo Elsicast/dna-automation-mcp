@@ -33,9 +33,9 @@ test('未解锁角色按真实材料计算缺口，达标后等待本人解锁',
   const result=planRoot(local,unowned,now)
   assert.equal(result.acquisition.missing,28)
   assert.equal(result.letterGap.missing,28)
-  assert.match(result.action,/产出待核实/)
+  assert.match(result.action,/按实际掉落核算/)
   row.acquisition.owned=30
-  assert.match(planRoot(local,unowned,now).action,/待本人解锁/)
+  assert.match(planRoot(local,unowned,now).action,/核对追忆后解锁/)
   assert.match(planRoot(local,{characters:{[character]:{}}},now).action,/核对持有状态/)
 })
 
@@ -97,6 +97,32 @@ test('重复槽位只使用不同实物的证据，不重复使用最高等级�
   const result=agenda(plan,{maxClues:null,maxRounds:null,spent:0},now)
   assert.equal(result.candidates.length,0)
   assert.ok(result.blocked.some(x=>x.reason.includes('逐件核实')))
+})
+
+test('重新生成计划时采用最新达标数，保留历史账目、出错信息和待核操作',()=>{
+  const plan=compose(verified,state,now)
+  const progress={job:'old',mode:'graduation',state:'blocked',updatedAt:stamp,rounds:936,lettersOpened:736,
+    refillRounds:200,spent:8430,cluesGained:2633,summary:'旧配卡和阻断数',
+    blocked:[{target:'旧武器',reason:'核实是否持有'},{target:'选函',reason:'识别失败',attempts:2}]}
+  const before=structuredClone(progress)
+  const report=markdown({...plan,progress})
+  assert.ok(report.includes('当前配卡 '+plan.summary.met+'/'+plan.summary.slots))
+  assert.match(report,/936 场，密函 736 封，补线索 200 场.*8430 线索，补得 2633/)
+  assert.match(report,/选函，识别失败/)
+  assert.doesNotMatch(report,/旧配卡和阻断数|旧武器/)
+  assert.deepEqual(progress,before)
+  assert.match(markdown({...plan,progress:{...progress,state:'review',pending:'letter',summary:'等待核对扣函'}}),/等待核对扣函/)
+})
+
+test('单件选中证据可展示数量和等级，不改变最高等级或执行条件',()=>{
+  const build={...local,slots:{远程武器:[{name:'测试卡',rarity:'紫',goal:5}]}}
+  const observed={source:'选中格',checked:stamp,observedLevel:0,observedOwned:40}
+  const plan=compose({...verified,build},{...state,levelEvidence:{'远程武器/通用/测试卡':observed}},now)
+  assert.match(markdown(plan),/单件 \+0，最高待核 → \+5 \| 40/)
+  assert.equal(plan.mods[0].level,null)
+  assert.equal(plan.mods[0].owned,null)
+  assert.equal(plan.summary.met,0)
+  assert.equal(plan.mods[0].action,'核对库存')
 })
 
 test('同律卡在制和到时都不算到账，只匹配同名同类别、属性及品质的批次',()=>{
@@ -344,6 +370,20 @@ test('MCP 可直接查贝雷计划，伪造预算、外部地址和请求字段�
   assert.equal(result[1].structuredContent.mods.length,27)
   assert.ok(result[2].isError&&result[3].isError)
 })
+test('较早的密函记录可更新函库存，不能把刚激活的根源和片段数回滚',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'dna-root-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const o={kind:'角色',target:character}
+  const sample={...o,outcome:'inspect',shop:true,unit:10,letters:1,owned:44,reward:'思绪片段'+character,badge:character+'0'}
+  const record=recordLetter(sample,o,dir)
+  const rootChecked=new Date(Date.parse(record.checked)+1000).toISOString()
+  const a={characters:{[character]:{root:1,rootChecked,materials:[{name:'思绪片段·'+character,owned:14}]}}}
+  applyLetter(a,'角色',character,dir)
+  const role=a.characters[character]
+  assert.deepEqual([role.root,role.letters,role.materials[0].owned],[1,1,14])
+  assert.equal(planRoot(local,a).checked,rootChecked)
+})
+
 test('密函实测只更新相应数量，不用零设计稿推断缺武器，不刷新配方核对时间',t=>{
   const dir=mkdtempSync(join(tmpdir(),'dna-letters-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
@@ -381,4 +421,18 @@ test('资料更新拒绝重复轮换、类别错配和错误的低稀有度目�
     change(copy)
     assert.throws(()=>validateBuilds(copy,mods))
   }
+})
+
+test('历史单件费用只展示匹配等级的已核实区间，不改变毕业进度及执行计划',()=>{
+  const build={...local,slots:{近战武器:[{name:'测试卡',rarity:'紫',goal:5}]}}
+  const base={...state,levels:{'近战武器/通用':{'测试卡':0}}}
+  const before=compose({...verified,build},base,now)
+  const withQuote=change=>compose({...verified,build},{...base,modPreviewEvidence:{'近战武器/通用/测试卡':{
+    checked:stamp,source:'单件升级预览',material:250,coins:1250,from:0,to:5,...change}}},now)
+  const plan=withQuote({})
+  assert.match(markdown(plan),/测试卡 \| \+0 → \+5 \| 无需 \| 250 \| 1250/)
+  assert.deepEqual(plan.queue,before.queue)
+  assert.deepEqual(plan.summary,before.summary)
+  for(const change of [{from:1},{to:4},{material:0},{checked:'2099-01-01'},{source:''}])
+    assert.doesNotMatch(markdown(withQuote(change)),/单件强化预览/)
 })

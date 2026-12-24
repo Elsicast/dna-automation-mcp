@@ -297,6 +297,45 @@ test('金羽翼预设追加 99 或点滑条后卡在 99，归到 1 再逐格核�
   }
 })
 
+test('滑条卡在 99 时，30 场从最小值逐格加到 29，较大批次从最大值递减',async()=>{
+  for(const [total,initial] of [[30,99],[30,8],[51,99],[52,7],[91,99]]){
+    const p=player(),g=new Game(p),clicks=[]
+    let extra=initial
+    p.videoTime=0
+    p.read=()=>{p.videoTime++;return '驱离'}
+    p.screen.has=k=>k==='preset'||k==='auto'
+    p.screen.repeats=()=>extra
+    p.mouse=async x=>{
+      clicks.push(x)
+      if(x===784)extra=1
+      else if(x===1177)extra++
+      else if(x===830)extra--
+      else extra=99
+    }
+    await g.configureWaves('驱离',total)
+    assert.equal(extra,total-1)
+    assert.deepEqual(clicks.slice(1),total<=51?[784,...Array(total-2).fill(1177)]:Array(100-total).fill(830))
+  }
+})
+
+test('30 场轮次纠偏中回到最小值失败、跳格或配队变化都不能继续点击',async()=>{
+  for(const failure of ['卡住','跳格','配队']){
+    const p=player(),g=new Game(p),clicks=[]
+    let extra=99
+    p.videoTime=0
+    p.read=()=>{p.videoTime++;return '驱离'}
+    p.screen.has=k=>k==='auto'||k==='preset'&&(failure!=='配队'||clicks.length<3)
+    p.screen.repeats=()=>extra
+    p.mouse=async x=>{
+      clicks.push(x)
+      if(x===784&&failure!=='卡住')extra=1
+      if(x===1177)extra+=failure==='跳格'?2:1
+    }
+    await assert.rejects(g.configureWaves('驱离',30),failure==='配队'?/配队变化/:/目标追加 29 次.*未出战/)
+    assert.deepEqual(clicks,failure==='卡住'?[943,784]:[943,784,1177])
+  }
+})
+
 test('首场加 99 次，明确点最大值并读回两帧，仍停在 98 时拒绝',async()=>{
   const p=player(),game=new Game(p),clicks=[]
   let extra=9

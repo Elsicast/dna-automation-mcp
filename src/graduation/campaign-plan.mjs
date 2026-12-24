@@ -1,9 +1,10 @@
-import {requestFor} from './graduate-tools.mjs'
+import {requestFor,unlockRequest} from './graduate-tools.mjs'
 import {copyGap} from '../catalog/drop-rates.mjs'
 import {roleBatch,roleParts} from '../runtime/commission.mjs'
 
 // MOD batch size includes the first entry. Total budgets span every segment.
 export function limits(args){
+  if(args.autoUnlock!==undefined&&typeof args.autoUnlock!=='boolean')throw Error('自动追忆开关无效')
   const {maxRounds,maxClues,waves=100,refill=true,execute=false,refresh=true}=args
   if(!Number.isInteger(waves)||waves<1||waves>100)throw Error('魔之楔密函每批须为 1 至 100 场，含首场')
   if(typeof execute!=='boolean'||typeof refresh!=='boolean'||typeof refill!=='boolean'||
@@ -66,6 +67,13 @@ export function agenda(plan,p,now=Date.now()){
       if(fail.count<2)check(x,'retry')
       continue
     }
+    if(x===plan.role&&p.autoUnlock&&!p.unlock?.verifiedAt){
+      const route=unlockRequest(plan,true)
+      if(route){
+        candidates.push({target,priority:0,route})
+        continue
+      }
+    }
     if(x.rarity){
       if(x.repeatedUnverified){
         block(target,'同名槽位须逐件核实，暂不自动购买或消耗')
@@ -125,6 +133,7 @@ export function agenda(plan,p,now=Date.now()){
 export function preview(plan,args){
   const policy=limits(args)
   if(!plan.guide)return {character:plan.character,execute:false,policy,verified:false,reason:plan.action}
+  policy.autoUnlock=args.autoUnlock===true
   const a=agenda(plan,{...policy,spent:0})
   return {character:plan.character,execute:false,policy,verified:plan.origin.verified,warning:plan.origin.warning,
     version:plan.guide.version,slots:plan.summary.slots,met:plan.summary.met,
@@ -136,6 +145,7 @@ export function dispatch(plan,p,now){
   const routes=candidates.map(x=>x.route).filter(r=>r&&!r.material)
   const free=candidates.find(x=>x.route?.material)?.route
   const meta={blocked,met:plan.summary.met,slots:plan.summary.slots,targets:candidates.map(x=>x.target)}
+  if(candidates[0]?.route?.mode==='unlock')return {...meta,request:candidates[0].route}
   if(!candidates.length&&!blocked.length)return {...meta,state:'completed',stage:'已核实满溯、技能、武器和全部配卡目标'}
   if(p.maxRounds!==null&&p.rounds>=p.maxRounds)return {...meta,state:'paused',stage:'已达到指定的总场次'}
   if(free&&(p.rotationAt>now||candidates[0].route===free||!routes.length))return {...meta,request:free}
@@ -152,5 +162,7 @@ export function dispatch(plan,p,now){
   if(Number.isFinite(wake))return {...meta,wake,stage:wake===p.skipRefillUntil?'补刷未增加线索，等待下次轮换':wake===waitUntil?'等待铸造到时复核':
     (p.rotationReason?p.rotationReason+'，':'')+'等待下次密函轮换'}
   if(blocked.some(x=>x.budget))return {...meta,state:'paused',stage:'可用库存和指定的线索额度已用完，仍有缺口'}
+  if(plan.origin.verified&&plan.role.activation&&!p.active&&!p.pending&&!p.retries?.[plan.character])
+    return {...meta,state:'blocked',rootActivation:plan.role.activation,stage:plan.role.action}
   return {...meta,state:'blocked',stage:'可执行项已处理，复核后仍有 '+blocked.length+' 项待处理'}
 }

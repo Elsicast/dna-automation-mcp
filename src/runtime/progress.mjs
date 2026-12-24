@@ -6,14 +6,17 @@ import {randomUUID} from 'node:crypto'
 import {copyGap} from '../catalog/drop-rates.mjs'
 
 export const progressDir=fileURLToPath(new URL('../../data/progress.local/',import.meta.url))
-const names={purchase:'兑换密函',letter:'使用密函出战',upgrade:'升级或增幅',refill:'补线索出战'}
+const names={unlock:'追忆解锁角色',purchase:'兑换密函',letter:'使用密函出战',upgrade:'升级或增幅',refill:'补线索出战'}
 const flags={purchase:'pendingPurchase',letter:'pendingLetter',upgrade:'pendingUpgrade',refill:'pendingRefill'}
 const labels={running:'进行中',completed:'已完成',paused:'已暂停',interrupted:'已中断',review:'待核对',checked:'已复查',blocked:'仍有缺口',stopped:'已停止'}
 const reasons={budget:'达到线索预算',limit:'达到场次上限',insufficient:'线索不足',rotation:'等待轮换',
   unavailable:'暂无商店入口',no_wing:'没有合适的羽翼本',base_currency:'基础升级需要其他货币',
   amp_currency:'增幅需要普通材料和金币',materials:'须复核可用重复件'}
 export function failure(error='',fallback='未确认任务完成，请检查最近一次结算'){
+  if(['未能核对密函全名与库存','线索数核对失败','进度缺少库存或余额'].includes(error))return error
   if(error==='云游戏因长时间未操作断开连接'||error==='自动轮次未等到驱离结算')return error
+  if(['追忆角色、按钮或数量未核实','追忆需求已变化','追忆材料或持有数未核实','追忆库存已变化',
+      '追忆数量不足或库存已变化','角色列表未定位到目标全名','角色筛选未核实'].includes(error))return error
   if(error==='金羽翼补刷结算或线索增量未核实，需只读复查')return error
   if(/^(?:扼守|探险)机关定位停止，(?:绕障后仍受阻|未到达交互范围|台阶路线未确认|机关定位超时|小地图位置未变化|视野方向或目标不稳定|未找到目标文字和标记)$/.test(error))return error
   if(error==='密函自动轮次长时间未见战斗恢复或结算')return error
@@ -169,6 +172,12 @@ function summary(data){
       (p.pending==='letter'&&p.observedWave&&!p.stage.includes('当前轮次')?
         '，最近看到'+p.lastMode+'第 '+p.observedWave+'/'+p.pendingCount+' 波':'')+'。'+p.stage
     if(p.state!=='running'&&p.state!=='completed')p.next='继续原任务用 graduation_run，传原角色、execute=true 和 resume='+p.job+'。先核对未确认操作，沿用原总额度。'
+    if(p.recheck?.intervention)p.next='主 Agent 立即介入，核对原回执、失败画面和最新库存，排障后只读核账。禁止重放或原样循环续跑。'+p.next
+    if(p.state==='blocked'&&p.rootActivation&&!p.pending&&!p.active){
+      const a=p.rootActivation
+      p.next='执行代理按 docs/root-check.md 实机核对'+p.character+'从 '+a.from+' 到 '+a.to+' 溯，仅消耗'+a.material+
+        ' × '+a.need+'。条件相符直接激活，无需再次询问。核实新溯源和余量，更新私有记录及下一级需求，结果不明只复查不重按。'+p.next
+    }else delete p.rootActivation
     return p
   }
   if(p.readOnly)return {...p,summary:'只读核对 '+p.target+'。'+p.stage}

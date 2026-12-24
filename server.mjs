@@ -9,12 +9,13 @@ import {GraduationJob,stopCampaign} from './src/graduation/campaign.mjs'
 import {limits,preview} from './src/graduation/campaign-plan.mjs'
 import {progressStatus} from './src/runtime/progress.mjs'
 const schema=(properties,required=[])=>({type:'object',properties,required,additionalProperties:false})
-const version='2.3.15'
+const version='2.3.23'
 const tools=[
   ...lookupTools,
-  {name:'graduation_run',description:'用户说“把某角色毕业”或“刷毕业”时一次调用，传 character 和 execute=true。持续按核对版计划补齐满溯、武器和配卡缺口。无另给预算时省略两个上限，只用委托密函线索、库存密函和合规重复件，缺线索自动补。魔之楔密函默认 waves=100，按库存补差额，首场加 99 次。调停逐场打。跨整点重选。余额、扣款或出战结果待核时自动等待并只读复查，不重复提交。T3 的 dsh 保持一次调用，等终态，不轮询。只看计划请用 graduation_plan。本工具省略 execute 只预览。',
+  {name:'graduation_run',description:'用户说“把某角色毕业”或“刷毕业”时一次调用，传 character 和 execute=true。持续按核对版计划补齐满溯、武器和配卡缺口。执行中若返回 progress.rootActivation，执行代理按 docs/root-check.md 核实只有该角色专属片段后直接激活，无需逐级询问，更新需求并恢复原编号。全毕业遇卡点自行排障续跑，其他项目完成后再判定无法获取的魔之楔。无另给预算时省略两个上限，只用委托密函线索、库存密函和合规重复件，缺线索自动补。魔之楔密函默认 waves=100，按库存补差额，首场加 99 次。调停逐场打。跨整点重选。同一操作最多自动只读复查 3 次。若 progress.recheck.intervention 为 true，交回主 Agent 排障核账，禁止原样重跑或重复提交。T3 的 dsh 保持一次调用，等终态，不轮询。只看计划请用 graduation_plan。本工具省略 execute 只预览。',
     inputSchema:schema({character:{type:'string',minLength:1,maxLength:16},execute:{type:'boolean',default:false},
       refresh:{type:'boolean',default:true,description:'false 仅供离线预览，禁止执行。'},
+      autoUnlock:{type:'boolean',description:'仅在明确授权解锁时传 true。追忆材料足量后自动使用目标角色专属思绪片段解锁，不激活其他溯源。'},
       resume:{type:'string',description:'恢复指定的原毕业任务编号，沿用角色、构筑、预算及累计消耗。'},
       maxClues:{type:'integer',minimum:0,multipleOf:10,description:'仅用户指定时传委托密函线索总上限。0 禁止购买。'},
       maxRounds:{type:'integer',minimum:1,description:'仅用户指定时传总场次，含补线索。'},
@@ -28,6 +29,7 @@ const tools=[
     element:{type:'string',enum:['暗','火','水','雷','风','光']},
     execute:{type:'boolean',default:false,description:'授权实际打本、升级与增幅。只读检查保持 false'},
     previewBase:{type:'boolean',default:false,description:'只读预览 1 件金色角色魔之楔升至 +5 所需资源。须指定属性且 execute=false，不确认升级。'},
+      previewAmplify:{type:'boolean',default:false,description:'只读核实 +5 至 +9 金色角色卡下一档增幅费用与所需重复件。verifiedCopies 只统计本档实际核实件数。指定属性，不确认增幅。'},
     previewSelection:{type:'boolean',default:false,description:'只读核对已持有密函的选函面板，不确认出战。'},
     upgradeOnly:{...schema({material:{type:'integer',minimum:0},coins:{type:'integer',minimum:0},
         ampMaterial:{type:'integer',minimum:0,default:0},ampCoins:{type:'integer',minimum:0,default:0}},['material','coins']),

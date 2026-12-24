@@ -105,13 +105,13 @@ class ModGame extends Game {
     throw Error('未确认适用属性')
   }
 
-  async letterStock(stock,target) {
+  async letterStock(stock,target,titleWidth=279) {
     if(readLabel(stock)==='未持有')return 0
     const count=countLabel(stock)
     if(count>0)return count
     // "100" can lose its leading stroke on the wide line. Recheck the
     // same title, the labelled quantity and its isolated digits together.
-    const [title,line,digits]=await this.p.labels([[916,116,279,23],[917,139,74,19],[960,141,32,15]])
+    const [title,line,digits]=await this.p.labels([[916,116,titleWidth,23],[917,139,74,19],[960,141,32,15]])
     const n=numberLabel(digits)
     need(exactName(readLabel(title,cleanName),target)&&n>0&&countLabel(line)===n,'无法识别密函持有数')
     return n
@@ -438,7 +438,7 @@ class ModGame extends Game {
     Object.assign(info, await this.letters(target,element))
     this.p.log('已核对魔之楔名称与属性')
     if (info.shop) Object.assign(info,await this.details(info))
-    if (this.options.upgradeOnly) {
+    if (this.options.upgradeOnly||this.options.previewAmplify) {
       need(info.shop && info.category==='角色' && info.element===this.options.element && info.owned>0 &&
         Number.isInteger(info.level) && info.level>=0,'只升级须核实角色卡、属性及持有等级')
       this.p.log(info.target+' 已核实 +'+info.level+'，持有 '+info.owned+' 件')
@@ -457,6 +457,11 @@ class ModGame extends Game {
     await this.inspect(options.target, options.element)
     if (!options.execute) {
       if(options.previewBase)info.basePreview=await this.previewBase(info)
+      if(options.previewAmplify){
+        need(info.level>=5&&info.level<10&&exactName(info.target,options.target),'增幅预览须核实 +5 至 +9 主体')
+        await this.gear(info)
+        await this.amplify(info)
+      }
       if(options.previewSelection){
         need(info.shop&&info.letters>0&&info.stage&&info.presetVerified,'选函预览需要已核实的库存、轮换和配队')
         await this.openLetter(info,true)

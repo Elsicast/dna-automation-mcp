@@ -34,8 +34,9 @@ async function runDna(tools, request = {mode: 'daily'}, progress) {
     if (r.exit_code !== 0 || !r.output) throw new Error('读取失败 ' + name)
     return r.output
   }
+  const unlock=request.mode==='unlock'
   const asset = request.mode === 'asset'
-  const mod = request.mode === 'mod' || asset
+  const mod = request.mode === 'mod' || asset || unlock
   const material=request.mode==='调停'||request.mode==='角色突破'
   const routes=request.routes
   const [vision, controls, game, marks, extras] = await Promise.all(
@@ -45,10 +46,10 @@ async function runDna(tools, request = {mode: 'daily'}, progress) {
   const routing=mod ? eval('(() => {' + plan + '\nreturn {chooseRoute,renewRoute}})()') : null
   // Mixed routes send both controllers in one expression. Keep line breaks
   // for automatic semicolon insertion and preserve any multi-line literals.
-  const modGame = mod ? (await Promise.all(['src/game/mod-game.js','src/game/mod-actions.js',
-    ...(routes?['src/game/asset.js','src/game/enhance.js']:[asset?'src/game/asset.js':'src/game/enhance.js'])].map(read)))
+  const modGame = mod ? (await Promise.all(['src/game/mod-game.js',...(unlock?['src/game/unlock.js']:['src/game/mod-actions.js',
+    ...(routes?['src/game/asset.js','src/game/enhance.js']:[asset?'src/game/asset.js':'src/game/enhance.js'])])].map(read)))
     .map(src=>src.includes('`') ? src : src.replace(/^[ \t]+/gm,'')).join('\n') : ''
-  const options = mod ? eval('(() => {' + plan + '\nreturn '+(asset?'assetOptions':'modOptions')+'})()')(request)
+  const options = mod ? eval('(() => {' + plan + '\nreturn '+(unlock?'unlockOptions':asset?'assetOptions':'modOptions')+'})()')(request)
     : eval('(() => {' + game + '\nreturn optionsFor})()')(request)
   const leave=eval('('+await read('src/game/leave.js')+')')
   const launch=eval('('+await read('src/game/launch.js')+')')()
@@ -141,7 +142,7 @@ async function runDna(tools, request = {mode: 'daily'}, progress) {
       window.addEventListener('pagehide', leaving, {once:true})
       const start=async()=>{
         let selected=${routes?'await new ModGame(player).survey('+JSON.stringify(kinds)+',false,options.onlyMode)':'options'}
-        ${mod?'selected=await runLetterPlan(player,selected,'+JSON.stringify(kinds??null)+')':material?'await new BreakthroughGame(player).run(selected)':'await new Game(player).run(selected)'}
+        ${unlock?'await new UnlockGame(player).run(selected)':mod?'selected=await runLetterPlan(player,selected,'+JSON.stringify(kinds??null)+')':material?'await new BreakthroughGame(player).run(selected)':'await new Game(player).run(selected)'}
         if(!selected.execute && selected.suggestion==='wing'){
           const info=status.mod??status.asset
           const farm=new FarmGame(player)
@@ -227,7 +228,7 @@ async function runDna(tools, request = {mode: 'daily'}, progress) {
         Object.assign(result,{selection,mode:choice.mode,waves:choice.waves})
       }else if(point||stage!==previous||last.navigation?.moves!==previousMove||Date.now()-lastReport>=15000||last.done){
         await progress({stage,finished:last.finished,resolution:last.resolution,checkpoint:point?.action,
-          navigation:last.navigation,reward:last.reward,material:last.material,info:point?(last.mod??last.asset):undefined})
+          navigation:last.navigation,reward:last.reward,material:last.material,info:point?(last.mod??last.asset??last.unlock):undefined})
         previousMove=last.navigation?.moves
         previous=stage
         lastReport=Date.now()
@@ -252,7 +253,7 @@ async function runDna(tools, request = {mode: 'daily'}, progress) {
     if(last.attributeDiagnostics?.length&&tools.dnaDiagnostic)
       result.diagnostic=await tools.dnaDiagnostic(last.attributeDiagnostics)
     if (last.error) throw new Error(last.error)
-    result.ok = mod ? ['complete','inspect','refilled','farmed'].includes((last.mod??last.asset)?.outcome)
+    result.ok = unlock ? !!last.unlock&&(!options.execute||last.unlock.submitted===true) : mod ? ['complete','inspect','refilled','farmed'].includes((last.mod??last.asset)?.outcome)
       : options.mode === 'daily' ? last.dailyComplete === true : last.finished === options.waves ||
         material && !!options.material && last.material?.enough===true
   } catch (error) {
@@ -263,7 +264,7 @@ async function runDna(tools, request = {mode: 'daily'}, progress) {
   } finally {
     cleaning=true
     if (last) Object.assign(result, {finished:last.finished, screen:last.screen, resolution:last.resolution, navigation:last.navigation,
-      reward:last.reward,material:last.material,dailyComplete:last.dailyComplete, mod:last.mod, asset:last.asset, rotations:last.rotations, events:last.events})
+      reward:last.reward,material:last.material,dailyComplete:last.dailyComplete, mod:last.mod, asset:last.asset,unlock:last.unlock, rotations:last.rotations, events:last.events})
     if(session&&last?.done&&last.reusable&&!result.error&&!human&&!tools.dnaCancelled?.())
       Object.assign(session,{tabId,close})
     else await close()

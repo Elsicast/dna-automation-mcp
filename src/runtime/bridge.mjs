@@ -12,16 +12,16 @@ import { RunProgress,reconcile,previewQueue,pendingBattle } from './progress.mjs
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const files = new Set([
-  'src/game/vision.js','src/game/controls.js','src/game/game.js',
-  'assets/marks.json','assets/modmarks.json','src/game/mod-plan.js',
-  'src/game/mod-game.js','src/game/mod-actions.js','src/game/enhance.js',
-  'src/game/leave.js','src/game/asset.js','src/game/launch.js',
-  'src/game/breakthrough.js','assets/breakthrough-marks.json'
+  'src/game/unlock.js','src/game/vision.js','src/game/controls.js',
+  'src/game/game.js','assets/marks.json','assets/modmarks.json',
+  'src/game/mod-plan.js','src/game/mod-game.js','src/game/mod-actions.js',
+  'src/game/enhance.js','src/game/leave.js','src/game/asset.js',
+  'src/game/launch.js','src/game/breakthrough.js','assets/breakthrough-marks.json'
 ])
 const read = file => readFileSync(root+file,'utf8')
 const run = Function('return ('+read('runner.js')+')')()
 export const launch=Function('return ('+read('src/game/launch.js')+')()')()
-const {modOptions,assetOptions} = Function(read('src/game/mod-plan.js')+'\nreturn {modOptions,assetOptions}')()
+const {modOptions,assetOptions,unlockOptions} = Function(read('src/game/mod-plan.js')+'\nreturn {modOptions,assetOptions,unlockOptions}')()
 
 function worker() {
   let proc, pending
@@ -57,7 +57,7 @@ function worker() {
 
 export const allowedTools = ['preview_status','preview_open','preview_resize','preview_navigate','preview_evaluate',
   'preview_snapshot','preview_act','t3_preview_close']
-const normalize=input=>input.mode==='asset'?assetOptions(input):input.mode==='mod'?modOptions(input):optionsFor(input)
+const normalize=input=>input.mode==='unlock'?unlockOptions(input):input.mode==='asset'?assetOptions(input):input.mode==='mod'?modOptions(input):optionsFor(input)
 
 export class BrowserRelay {
   id=randomUUID()
@@ -121,7 +121,10 @@ export class BrowserJob extends BrowserRelay {
     this.storage=storage
     this.refreshPlan=input.refreshPlan
     this.verifyAfterQueue=input.verifyAfterQueue
-    if(this.options.execute!==false){
+    if(this.options.mode==='unlock'){
+      if(this.routes||this.options.execute&&(!storage.parent||!storage.onProgress||this.options.target!==input.character))
+        throw Error('追忆仅允许由原毕业任务提交')
+    }else if(this.options.execute!==false){
       const caps=this.routes?{maxClues:Math.max(...this.routes.map(x=>x.maxClues)),maxRounds:Math.max(...this.routes.map(x=>x.maxRounds))}:{}
       this.tracker=new RunProgress(this.id,{...this.options,...caps,character:input.character},storage)
       this.progress=this.tracker.view
@@ -251,7 +254,7 @@ export class BrowserJob extends BrowserRelay {
         result.waves=this.progress.maxRounds
       }
     }
-    if(result.ok&&this.options.material){
+    if(result.ok&&this.options.mode!=='unlock'&&this.options.material){
       try { recordMaterial(result.material,this.options,this.storage.observations) }
       catch {result.ok=false;result.recordWarning='突破材料核对结果未能保存'}
     }

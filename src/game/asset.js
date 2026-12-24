@@ -22,10 +22,12 @@ class AssetGame extends FarmGame {
       need(s.has('letters') && s.has('sell'),'离开密函分类')
       await p.search(233,584,target)
       await this.until(()=>s.has('modReward') && s.has('questArrow'),'密函结果',5)
-      const [a,b]=await p.labels([[916,116,Math.min(275,61+target.length*16),23],[916,137,127,23]])
+      const width=Math.min(275,61+target.length*16)
+      const [a,b]=await p.labels([[916,116,width,23],[916,137,127,23]])
       if(!exactName(readLabel(a,cleanName),target))continue
-      letters=readLabel(b)==='未持有'?0:countLabel(b)
-      if(letters!==null)break
+      // A lone digit can disappear on the wide line. Confirm it with the title again.
+      letters=await this.letterStock(b,target,width)
+      break
     }
     need(letters!==null,'未能核对密函全名与库存')
     p.read()

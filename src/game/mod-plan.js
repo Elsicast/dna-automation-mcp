@@ -32,10 +32,14 @@ function modOptions(input) {
   need(execute || maxClues === 0, '只读模式不接受消费预算')
   need(input.previewBase===undefined || input.previewBase===false ||
     (input.previewBase===true && !execute && elements.includes(element)),'基础升级预览仅限指定属性的只读查询')
+  need(input.previewAmplify===undefined || input.previewAmplify===false ||
+    (input.previewAmplify===true&&!execute&&elements.includes(element)&&!input.previewBase&&!input.previewSelection),
+    '增幅预览仅限单独指定属性的只读查询')
   need(input.previewSelection===undefined || input.previewSelection===false ||
     (input.previewSelection===true && !execute && elements.includes(element) && !maxClues),'选函预览仅限指定属性的只读查询')
   return {mode:'mod',target,element:element || '',execute,maxClues,maxRounds,refill,
     ...(input.previewBase&&{previewBase:true}),
+    ...(input.previewAmplify&&{previewAmplify:true}),
     ...(input.previewSelection&&{previewSelection:true}),
     ...(upgradeOnly&&{upgradeOnly:{material:upgradeOnly.material,coins:upgradeOnly.coins,
       ampMaterial:upgradeOnly.ampMaterial??0,ampCoins:upgradeOnly.ampCoins??0}}),
@@ -222,4 +226,13 @@ function verifiedQuote(state,quote,options,quantity=1) {
     Number.isSafeInteger(quote.balance) && quote.balance >= 10 && quote.balance === state.balance &&
     quantity>0 && quantity<=letterBatch(state,options,true) && exactName(quote.target,options.target) &&
     quote.element === state.element && quote.gold === true && quote.owned === state.owned
+}
+
+function unlockOptions(input){
+  const {target,element,material,need:amount,owned,execute}=input
+  need(typeof target==='string'&&/^[\p{Script=Han}·]{2,16}$/u.test(target)&&elements.includes(element)&&
+    material==='思绪片段·'+target&&Number.isSafeInteger(amount)&&amount>0&&
+    Number.isSafeInteger(owned)&&owned>=0&&typeof execute==='boolean'&&(!execute||owned>=amount),
+    '追忆目标或材料不符')
+  return {mode:'unlock',target,element,material,need:amount,owned,execute,minutes:6,waves:0}
 }

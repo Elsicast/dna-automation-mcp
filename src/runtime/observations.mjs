@@ -11,14 +11,26 @@ function pathFor(item,dir) {
   if (!key.every(s=>/^[\p{Script=Han}·]+$/u.test(s))) throw new Error('资料名称无效')
   return join(dir,key.join('-')+'.json')
 }
-function snapshot({checked,owned,letters,level,shop,unit,via}) {
+// A quoted cost describes one step only. It never authorizes an upgrade.
+export function upgradePreview(value,level,owned) {
+  if(!value||!Number.isInteger(level)||level<0||level>=10||value.from!==level||
+    value.to!==(level<5?5:level+1)||![value.material,value.coins].every(n=>Number.isSafeInteger(n)&&n>0))return
+  const {from,to,material,coins,requiredCopies,verifiedCopies}=value
+  if(level<5)return {from,to,material,coins}
+  if(requiredCopies===[1,1,2,2,3][level-5]&&verifiedCopies===requiredCopies&&owned>verifiedCopies)
+    return {from,to,material,coins,requiredCopies,verifiedCopies}
+}
+
+function snapshot({checked,owned,letters,level,shop,unit,via,preview}) {
   if (!Number.isFinite(Date.parse(checked)) || typeof shop!=='boolean' ||
       ![owned,letters].every(n=>Number.isSafeInteger(n) && n>=0) ||
       (owned===0 ? level!==-1 : level!==null && (!Number.isInteger(level) || level<0 || level>10)) ||
       (shop && (unit!==10 || level===null&&via!=='settlement'))) throw new Error('库存或价格不完整')
   const source=via==='settlement'?'密函结算后核对持有数与密函数，等级待复查':shop ? 'gold_mod 实测，委托密函 → 金色奖励详情 → 商店报价与持有等级'
     : 'gold_mod 实测，委托密函 → 金色奖励详情及获取途径，未见商店入口'
-  return {checked,inventory:{checked,source,owned,letters,highestLevel:level===-1 ? null : level},
+  const quote=upgradePreview(preview,level,owned)
+  return {checked,inventory:{checked,source,owned,letters,highestLevel:level===-1 ? null : level,
+      ...(quote&&{preview:{...quote,checked,owned}})},
     shop:{checked,source,seen:shop,unitClues:shop ? unit : null}}
 }
 
@@ -30,9 +42,11 @@ export function loadObservation(item,dir=directory) {
   }
 }
 
-export function saveObservation(item,{owned,letters,level,shop,unit,outcome},dir=directory) {
+export function saveObservation(item,{owned,letters,level,shop,unit,outcome,execute,basePreview,amplifyPreview},dir=directory) {
   const via=outcome==='verified'&&level===null?'settlement':'gold_mod'
   const record={checked:new Date().toISOString(),via,owned,letters,level,shop,unit:shop ? unit : null}
+  if(outcome==='inspect'&&execute===false&&owned>0&&item.category==='角色')
+    record.preview=upgradePreview(level<5?basePreview:amplifyPreview,level,owned)
   snapshot(record)
   saveRecord(pathFor(item,dir),record,dir)
   return record.checked
@@ -171,10 +185,11 @@ export function applyLetter(state,kind,target,dir=directory) {
   if([row.checked??state.checked,row.letterChecked].some(t=>Date.parse(t)>=Date.parse(data.checked)))return
   const update={letters:data.letters,letterChecked:data.checked,shop:data.shop,unitClues:data.unitClues}
   if(kind==='角色') {
-    if(data.root!=null)update.root=data.root
+    const newerRoot=Date.parse(row.rootChecked)>=Date.parse(data.checked)
+    if(!newerRoot&&data.root!=null)update.root=data.root
     if(row.owned===false&&row.acquisition?.material==='思绪片段·'+target&&Number.isSafeInteger(data.fragments)&&data.fragments>=0)
       update.acquisition={...row.acquisition,owned:data.fragments,checked:data.checked}
-    if(row.materials)update.materials=row.materials.map(x=>
+    if(!newerRoot&&row.materials)update.materials=row.materials.map(x=>
       x.name==='思绪片段·'+target ? {...x,owned:data.fragments} : x)
   } else {
     if(data.owned===true)Object.assign(update,{owned:true,smelt:data.smelt})
@@ -188,4 +203,33 @@ export function applyLetter(state,kind,target,dir=directory) {
     })
   }
   state[group]={...state[group],[target]:{...row,...update}}
+}
+
+// Only a fresh quote for the same character with the exact fragment debit
+// and a positive ownership signal can close an outstanding recollection.
+export function recordUnlock(intent,info,job,now,file=fileURLToPath(new URL('../../data/graduation.local.json',import.meta.url)),roster){
+  const {target,material,owned,need}=intent
+  const name=target.replaceAll('·','')
+  if(!Number.isSafeInteger(need)||need<1||!Number.isSafeInteger(owned)||owned<need||
+    material!=='思绪片段·'+target||info?.target!==target||info.kind!=='角色'||
+    info.outcome!=='inspect'||info.execute!==false||!info.shop||info.unit!==10||
+    info.reward!=='思绪片段'+name||info.owned!==owned-need||
+    !(info.badge===name+'0'||!info.badge&&roster?.target===target&&roster.ownedRole===true)||
+    !Number.isSafeInteger(info.letters)||info.letters<0)return false
+  const data=JSON.parse(readFileSync(file,'utf8'))
+  const row=data.characters?.[target],a=row?.acquisition
+  if(row?.lastUnlock?.job===job&&row.owned===true)return true
+  if(row?.owned!==false||row.root!=null||a?.method!=='追忆'||a.material!==material||a.need!==need)
+    throw Error('角色记录已变化，请核实追忆结果')
+  const checked=new Date(now).toISOString()
+  Object.assign(row,{owned:true,...(info.badge&&{root:0}),checked,letters:info.letters,letterChecked:checked,shop:true,unitClues:10,
+    acquisition:{...a,owned:info.owned,checked},lastUnlock:{job,checked,material,used:need,remaining:info.owned}})
+  delete row.nextRoot
+  delete row.materials
+  const tmp=file+'.'+randomUUID()+'.tmp'
+  try{
+    writeFileSync(tmp,JSON.stringify(data,null,2)+'\n',{mode:0o600,flag:'wx',flush:true})
+    renameSync(tmp,file)
+  }finally{rmSync(tmp,{force:true})}
+  return true
 }

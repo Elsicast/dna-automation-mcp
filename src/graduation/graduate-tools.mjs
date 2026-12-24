@@ -10,6 +10,7 @@ export const graduateTools=[
   {name:'graduation_step',description:'仅做一次实时核对或有限单项执行。整套持续毕业用 graduation_run。查当下备选用 flexible=true，自动检查其他类别和金羽翼。仅刷驱离、扼守、探险。默认只读。执行需获相应授权，不打周本、不加速。角色和武器按已核实材料缺口开启自动轮次。',
     inputSchema:schema({character,target:{type:'string',description:'单项执行必填全名。灵活模式下为优先目标，会换到同一毕业计划的其他缺件。'},
       flexible:{type:'boolean',description:'无目标时默认检查整套，有 target 时请显式传 true 以保留备选。只授权单项执行时传 false。'},
+      previewUnlock:{type:'boolean',description:'仅只读预览当前未解锁角色的追忆材料、数量和按钮，不提交。'},
       previewSelection:{type:'boolean',default:false,description:'仅只读核对已有密函选函面板。'},
       refill:{type:'boolean',description:'灵活模式默认开启，包括补首件时。密函不合适或线索不足就刷未满 +10 的金羽翼。计入场次。单项、限玩法或仅用库存时默认关闭。'},
       execute:{type:'boolean',default:false},maxClues:{type:'integer',minimum:0,maximum:9990,multipleOf:10,default:0},
@@ -74,7 +75,23 @@ export function requestFor(plan,{target,execute=false,maxClues=0,maxRounds=1,ref
 
 // Build an ordered list locally. The page supplies only the current rotation,
 // never a replacement target, material requirement, authorization or budget.
+export function unlockRequest(plan,execute){
+  const role=plan.role,a=role.acquisition
+  if(!plan.origin.verified||plan.character!==role.name||role.owned!==false||role.root!=null||
+    !['暗','光','风','水','火','雷'].includes(plan.guide?.element)||role.source?.state!=='shop'||
+    a?.method!=='追忆'||a.material!=='思绪片段·'+role.name||!a.source?.trim()||
+    !Number.isSafeInteger(a.owned)||a.owned<0||!Number.isSafeInteger(a.need)||a.need<=0||
+    execute&&a.owned<a.need)return null
+  return {mode:'unlock',target:role.name,element:plan.guide.element,material:a.material,need:a.need,owned:a.owned,execute}
+}
+
 export function stepRequest(plan,args,now=Date.now()){
+  if(args.previewUnlock!==undefined&&args.previewUnlock!==false){
+    const read=unlockRequest(plan,false)
+    if(!read||args.previewUnlock!==true||args.execute||args.flexible||args.previewSelection||args.maxClues||
+      args.target!==undefined&&args.target!==plan.character)throw Error('仅可只读预览已核实的追忆目标')
+    return read
+  }
   const {target,flexible=target===undefined,execute=false,maxClues=0,maxRounds=1,stockOnly=false,firstCopy=false,onlyMode,
     refill=flexible&&!stockOnly&&!onlyMode}=args
   if(typeof flexible!=='boolean')throw Error('灵活模式参数错误')

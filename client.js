@@ -8,7 +8,7 @@ async function dnaClient(tools,name,args={},progress,initial,{onFinish,cancelled
     // after a job has started. dsh already owns its initial MCP response.
     const campaign=name==='graduation_run'||name==='graduation_stop'
     const material=name==='commission'&&['调停','角色突破'].includes(args.mode)
-    const batch=name==='commission'?args.waves>1:['gold_mod','graduation_step'].includes(name)&&(args.maxRounds>1||args.previewBase||args.upgradeOnly)
+    const batch=name==='commission'?args.waves>1:['gold_mod','graduation_step'].includes(name)&&(args.maxRounds>1||args.previewBase||args.previewAmplify||args.upgradeOnly)
     if(!initial && (campaign||material||batch||name==='gold_mod'||args.stockOnly || args.firstCopy || args.onlyMode || name==='status' || name==='graduation_plan' || name==='graduation_step') &&
         tools.mcp__dna__status && tools.exec_command && tools.write_stdin){
       const status=await tools.mcp__dna__status(name==='status'?args:{})
@@ -20,11 +20,11 @@ async function dnaClient(tools,name,args={},progress,initial,{onFinish,cancelled
       else if(name==='status'&&status.isError&&status.content?.[0]?.text==='任务进度不完整，请核对记录')
         local=await freshConnection()
       else if((campaign||material||batch||name==='graduation_plan')&&
-          (!tools['mcp__dna__'+name]||!version||/^(?:1\.|2\.[012]\.|2\.3\.(?:\d|1[0-4])$)/.test(version)))
+          (!tools['mcp__dna__'+name]||!version||/^(?:1\.|2\.[012]\.|2\.3\.(?:\d|1\d|2[012])$)/.test(version)))
         local=await freshConnection()
       else if(!status.isError && status.structuredContent?.running===false &&
           (!status.structuredContent.version || args.firstCopy&&status.structuredContent.version==='1.9.0' ||
-           (name==='graduation_step'||name==='graduation_plan')&&/^(?:1\.9\.[01]|2\.3\.(?:\d|1[0-4]))$/.test(status.structuredContent.version)))
+           (name==='graduation_step'||name==='graduation_plan')&&/^(?:1\.9\.[01]|2\.3\.(?:\d|1\d|2[012]))$/.test(status.structuredContent.version)))
         local=await freshConnection()
       else if(name==='status')initial=status.structuredContent
     }

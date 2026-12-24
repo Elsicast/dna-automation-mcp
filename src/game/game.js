@@ -400,22 +400,26 @@ class Game {
       // Clicking under the diamond can start a drag instead of adjusting
       // the value. For nearby ticks use the verified +/- controls directly.
       if(actual!==extra&&(!actual||Math.abs(actual-extra)>4)){
-        // The night manual can leave the slider at 99 after a track click.
-        // Small batches can also be set from the verified minimum using +.
+        // A track click can leave the slider at 99. Fall back to the
+        // nearer verified endpoint, then check each +/- step individually.
         if(extra===99){
           await track(1211)
           actual=await stable(n=>n===99)
         }else if(extra>5&&!(actual===99&&extra<=10)){
           await track(Math.round(863+(extra-1)*281/98),501)
-          actual=await stable(n=>n>0&&Math.abs(n-extra)<=2,extra<=10)
+          actual=await stable(n=>n>0&&Math.abs(n-extra)<=2,true)
         }
         if(extra<=5||actual===99&&extra<=10||actual===undefined){
-          await stable(n=>s.has('auto')&&n>0)
-          await track(784)
-          actual=await stable(n=>n===1)
+          const end=extra<=50?1:99
+          actual=await stable(n=>s.has('auto')&&n>0)
+          if(actual!==extra&&actual!==end){
+            await track(end===1?784:1211)
+            actual=await stable(n=>n===end)
+          }
         }
       }
-      for(let i=0;actual!==extra&&i<9;i++){
+      const steps=Math.abs(actual-extra)
+      for(let i=0;i<steps;i++){
         const step=actual<extra?1:-1
         await track(step>0?1177:830)
         actual=await stable(n=>n===actual+step)

@@ -201,7 +201,7 @@ class EnhancementGame extends FarmGame {
 
   checkSelected(items) {
     const {s}=this
-    need(this.options.execute && s.has('materialList') && s.has('powerUp',.9) &&
+    need((this.options.execute || this.options.previewAmplify) && s.has('materialList') && s.has('powerUp',.9) &&
       s.has('powerClear',.82) && s.has('matSlotCount'),'增幅预览变动')
     for(const {index,card,slot} of items){
       const x=777+85*index
@@ -228,13 +228,21 @@ class EnhancementGame extends FarmGame {
 
   async amplify(info) {
     const {p,s}=this
+    const preview=this.options.previewAmplify===true
+    need(preview?this.options.execute===false:this.options.execute===true,'增幅模式不符')
     const panel=()=>s.has('powerUp',.9) && s.has('matSlotCount') && s.has('matEmpty',.85) &&
       s.has('matPlus',.85) && s.has('noPower',.83)
     await this.until(panel,'空的增幅预览')
     await this.verifyTitle(info)
     const {selected,total}=await this.countMaterials()
     need(selected===0,'存在未清除的素材选择')
-    if(this.options.upgradeOnly)need(total===[1,1,2,2,3][info.level-5],'增幅所需件数与当前等级不符')
+    if(this.options.upgradeOnly||preview)need(total===[1,1,2,2,3][info.level-5],'增幅所需件数与当前等级不符')
+    if(preview){
+      // The empty panel shows zero. Only a complete selection quotes this level.
+      info.amplifyPreview={from:info.level,to:info.level+1,requiredCopies:total,verifiedCopies:0}
+      p.read()
+      need(panel(),'增幅预览已改变')
+    }
     if (total>=info.owned) return false
     await p.mouse(777,466)
     await this.until(()=>s.has('materialList') && panel(),'可用于增幅的素材')
@@ -244,6 +252,22 @@ class EnhancementGame extends FarmGame {
         const item=await this.material(info,slot,items.length,total)
         if (item===null) break
         if (item) items.push(item)
+      }
+      if(preview){
+        await this.verifyTitle(info)
+        const current=await this.countMaterials()
+        need(current.selected===items.length&&current.total===total,'预览素材计数变化')
+        info.amplifyPreview.verifiedCopies=items.length
+        if(items.length===total){
+          need(validMaterials(info,total,items),'增幅材料未全部核准')
+          p.read()
+          this.checkSelected(items)
+          const cost=await this.amplifyCost(info)
+          p.read()
+          this.checkSelected(items)
+          Object.assign(info.amplifyPreview,cost)
+        }
+        return false
       }
       if (items.length<total) return false
       need(validMaterials(info,total,items),'增幅材料未全部核准')

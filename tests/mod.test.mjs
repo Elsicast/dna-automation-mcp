@@ -168,6 +168,48 @@ test('基础费用预览只允许只读，核对角色属性和主体，不登�
   assert.deepEqual(clicks,[[1160,398],[1160,398]])
 })
 
+test('下一档增幅只读预览核实费用及可用件，始终不提交并清理临时选择',async()=>{
+  const request={target,element:'暗',execute:false,previewAmplify:true}
+  for(const change of [{element:''},{execute:true},{previewAmplify:'true'},{maxClues:10},{previewBase:true},{previewSelection:true}])
+    assert.throws(()=>modOptions({...request,...change}))
+  for(const mode of ['enough','short','none','changed','max','base','other','unknown','zero','moved']){
+    let selected=0,checks=0
+    const taps=[]
+    const pair=v=>[[v,.98],[v,.99]]
+    const player={status:{},screen:{has:()=>true},read(){},log(){},mouse:async(x,y)=>taps.push([x,y]),
+      labels:async()=>{
+        assert.equal(selected,2)
+        assert.equal(checks,1)
+        return mode==='zero'?[pair('0'),pair('0')]:[pair('9000'),pair('45000')]
+      },checkpoint:()=>assert.fail('只读不能登记消耗')}
+    const g=new EnhancementGame(player)
+    g.openJournal=g.verifyTitle=g.gear=async()=>{}
+    g.letters=async()=>({target,element:mode==='other'?'水':'暗',category:'角色',owned:mode==='none'?2:7,shop:mode!=='unknown'})
+    g.details=async()=>({level:mode==='base'?4:mode==='max'?10:8})
+    g.countMaterials=async()=>({selected:mode==='changed'&&selected?0:selected,total:2})
+    g.material=async(info,slot)=>{
+      if(mode==='short'&&slot===1)return null
+      selected++
+      return {slot,index:slot,name:target,element:'暗',level:0,gold:true,locked:false,equipped:false,universal:false}
+    }
+    g.checkSelected=()=>{
+      if(++checks===2&&mode==='moved')throw Error('预览变动')
+    }
+    if(['changed','base','max','other','unknown','zero','moved'].includes(mode)){
+      await assert.rejects(g.run(modOptions(request)),/计数变化|增幅预览|只升级|金币未核实|预览变动/)
+      assert.equal(player.status.mod.amplifyPreview?.coins,undefined)
+    }else{
+      await g.run(modOptions(request))
+      assert.equal(player.status.mod.outcome,'inspect')
+      assert.equal(checks,mode==='enough'?2:0)
+      assert.deepEqual(player.status.mod.amplifyPreview,{from:8,to:9,...mode==='enough'&&{material:9000,coins:45000},
+        requiredCopies:2,verifiedCopies:mode==='none'?0:mode==='short'?1:2})
+    }
+    assert.deepEqual(taps,selected?[[777,466],[793,580]]:[])
+    assert.equal(player.status.mod.pendingUpgrade,undefined)
+  }
+})
+
 test('基础升级提交仍需单项执行授权，通过预览并登记后再核对画面',async()=>{
   for(const changed of [false,true]){
     const events=[]

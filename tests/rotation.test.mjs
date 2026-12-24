@@ -304,6 +304,26 @@ test('金羽翼未设准时仅按重新核对的较小批次登记，不明确�
   }
 })
 
+test('苏乙持有数漏掉单个 4 时，重核短标题、紧裁剪与独立数字，冲突不通过',async()=>{
+  const pair=s=>[[s,.99],[s,.98]]
+  for(const [title,n] of [['苏乙','4'],['苏乙','1'],['其他','4']]){
+    let labels=0
+    const p={screen:{has:()=>true,find:()=>({x:745,y:200})},sleep:async()=>{},read(){},mouse:async()=>{},
+      search:async()=>{},press:async()=>{},labels:async boxes=>{
+        if(++labels===1)return [pair('密函：苏乙'),pair('持有数：')]
+        assert.deepEqual(boxes,[[916,116,93,23],[917,139,74,19],[960,141,32,15]])
+        return [pair('密函：'+title),pair('持有数：4'),pair(n)]
+      }}
+    const game=new AssetGame(p)
+    game.options={kind:'角色'}
+    game.menu=game.until=async()=>{}
+    game.icon=()=>null
+    game.readReward=async()=>({reward:'思绪片段苏乙',count:26})
+    if(title==='苏乙'&&n==='4')assert.equal((await game.letters('苏乙')).letters,4)
+    else await assert.rejects(game.letters('苏乙'),/密函持有数/)
+  }
+})
+
 test('百封持有数掉首位或末位误读时复查同一标题和两种库存区域，不能把 00 当成零',async()=>{
   const pair=s=>[[s,.99],[s,.99]]
   const target='狮鹫之虚无·燎原',ambiguous=[['持有数：100',.91],['持有数：00',.83],['持有数：10g',.86]]

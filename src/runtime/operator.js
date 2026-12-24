@@ -49,8 +49,18 @@ async function operator(action='frame',crop=[0,0,1280,720]) {
     const code=(await Promise.all(['src/game/vision.js','src/game/controls.js','src/game/game.js'].map(read))).join('\n')
     await ui('(()=>{'+code+'\nconst p=window.dnaOp=new Player(document.querySelector("video"),dnaMarks,{events:[],heartbeat:Date.now(),deadline:Date.now()+1200000});new Game(p).openJournal(true).catch(e=>p.status.error=e.message);return true})()')
   } else if(action!=='frame') {
-    if(action!=='esc'&&(!Array.isArray(action)||action.length!==2||!action.every((n,i)=>Number.isInteger(n)&&n>=0&&n<[1280,720][i])))throw Error('只接受单点或 esc')
-    const cmd=action==='esc'?'p.press("Escape")':'p.mouse('+action.join(',')+')'
+    const point=a=>Array.isArray(a)&&a.length===2&&a.every((n,i)=>Number.isInteger(n)&&n>=0&&n<[1280,720][i])
+    let cmd
+    if(action==='esc')cmd='p.press("Escape")'
+    else if(point(action))cmd='p.mouse('+action.join(',')+')'
+    else if(point(action?.at)&&Object.keys(action).length===2){
+      const [x,y]=action.at
+      if(Number.isInteger(action.dy)&&Math.abs(action.dy)>=20&&point([x,y+action.dy]))
+        cmd='p.mouse('+[x,y,0,action.dy].join(',')+')'
+      else if(typeof action.search==='string'&&/^[\p{Script=Han}·]{1,24}$/u.test(action.search))
+        cmd='p.search('+x+','+y+','+JSON.stringify(action.search)+',false)'
+    }
+    if(!cmd)throw Error('只接受单点、纵向拖动、名称搜索或 esc')
     await ui('(async()=>{const p=window.dnaOp;p.status.heartbeat=Date.now();p.read();await '+cmd+';return true})()')
   }
   if(action!=='frame')await sleep(990)

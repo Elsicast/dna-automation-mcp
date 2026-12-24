@@ -145,3 +145,21 @@ test('通过实际 stdio MCP 查资料和 CLI 结果一致，无需浏览器，�
   assert.equal(cli.status,0,cli.stderr)
   assert.deepEqual(JSON.parse(cli.stdout),results[2].structuredContent)
 })
+
+test('只读预览按单档保存，未核齐素材、部分价格及执行回执不作为预览',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'dna-quote-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const item={...dark,category:'角色'}
+  const quote={from:8,to:9,material:7500,coins:37500,verifiedCopies:2,requiredCopies:2}
+  const save=extra=>{
+    const mod={...item,level:8,owned:7,letters:41,shop:true,unit:10,outcome:'inspect',execute:false,
+      amplifyPreview:{...quote,unrelated:'omit'},...extra}
+    annotateInspection({ok:true,mod},dark,dir)
+    return loadObservation(item,dir).inventory.preview
+  }
+  const preview=save({})
+  assert.deepEqual(preview,{...quote,checked:preview.checked,owned:7})
+  for(const change of [{execute:true},{owned:2},{level:9},{amplifyPreview:{...quote,verifiedCopies:1}},
+    {amplifyPreview:{...quote,coins:null}}])assert.equal(save(change),undefined)
+  assert.equal(save({level:0,basePreview:{from:0,to:5,material:4500,coins:22500}}).coins,22500)
+})

@@ -305,6 +305,41 @@ test('技能目标统一 +8，原推荐可追溯。未打通缉，超出目标�
   assert.deepEqual(env.calls,[])
 })
 
+test('专属片段达标后交给执行代理逐级核实，原编号续跑时清除上级提示，满溯后仍核对技能',async t=>{
+  const env=setup(t,[])
+  const material='思绪片段·'+character
+  const row={owned:true,root:5,nextRoot:6,skills:[8,8,7],materials:[{name:material,owned:44,need:30}]}
+  const role=()=>planRoot(resolved.build,{characters:{[character]:row}},start)
+  env.plan.role=role()
+  const p=(await env.job().done).progress
+  assert.equal(p.state,'blocked')
+  assert.deepEqual(p.rootActivation,{target:character,from:5,to:6,material,owned:44,need:30,remaining:14})
+  assert.match(env.status(p.job).next,/条件相符直接激活/)
+  assert.equal(progressStore.summary({...p,pending:'letter',state:'review'}).rootActivation,undefined)
+  row.root=6
+  row.nextRoot=7
+  row.materials[0].owned=14
+  env.plan.role=role()
+  const second=(await env.job({resume:p.job}).done).progress
+  assert.equal(second.rootActivation,undefined)
+  assert.doesNotMatch(second.next,/直接激活/)
+  row.root=7
+  env.plan.role=role()
+  const third=(await env.job({resume:p.job}).done).progress
+  assert.equal(third.state,'blocked')
+  assert.deepEqual(third.blocked.map(x=>x.target),['技能 3'])
+  assert.deepEqual(env.calls,[])
+})
+
+test('材料不足、混合消耗、非本角色专属材料、未持有及非相邻根源都没有直接激活提示',()=>{
+  const part={name:'思绪片段·'+character,owned:44,need:30}
+  for(const change of [{materials:[{...part,owned:29}]},{materials:[part,{name:'铜币',owned:12,need:1}]},
+    {materials:[{...part,name:'思绪片段·其他'}]},{owned:false},{nextRoot:3},{root:7}]){
+    const row={owned:true,root:1,nextRoot:2,materials:[part],...change}
+    assert.equal(planRoot(resolved.build,{characters:{[character]:row}},start).activation,undefined)
+  }
+})
+
 test('按计划仅选可用类别，排除周常、已持有武器、无关装备及过期配方',t=>{
   const env=setup(t)
   const role={name:character,source:{state:'shop'},root:6,action:'碎片',checked:new Date(start).toISOString(),
@@ -1007,14 +1042,29 @@ test('扣款或出战未确认后只读复查，不因旧帧、空读数或连�
       reads++
       if(reads===1)Object.assign(info,{letters:purchase?0:1,balance:3000})
       if(reads===2)return finish('error',{error:'线索数核对失败'})
-      if(reads>=3&&reads<7)info.balance=2981
+      if(reads===3)info.balance=2981
       return finish('inspect')
     }
-    const {progress:p}=await driveReads(env,env.job({maxRounds:1,maxClues:10}))
-    assert.deepEqual([reads,actions,p.rounds,p.spent,p.pending],[7,purchase?2:1,1,purchase?10:0,undefined])
+    const first=await driveReads(env,env.job({maxRounds:1,maxClues:10}))
+    const q=first.progress
+    assert.deepEqual([reads,actions,q.state,q.pending,q.rounds,q.spent],[3,1,'review',purchase?'purchase':'letter',0,0])
+    assert.deepEqual([q.recheck.attempt,q.recheck.intervention,q.recheck.observed.balance],[3,true,2981])
+    assert.match(env.status(first.job).stage,/主 Agent 介入/)
+    assert.match(q.next,/主 Agent 立即介入/)
     assert.deepEqual(env.saved.filter(x=>x.waitUntil).map(x=>Date.parse(x.waitUntil)-Date.parse(x.updatedAt)),
-      [5000,10000,20000,40000,60000,60000])
+      [5000,10000])
+    const p=(await env.job({resume:first.job}).done).progress
+    assert.deepEqual([reads,actions,p.rounds,p.spent,p.pending,p.recheck],[4,purchase?2:1,1,purchase?10:0,undefined,undefined])
   }
+})
+
+test('余额连续三次读不清转交主 Agent，不生成消费意图或再派单',async t=>{
+  const env=setup(t)
+  env.act=env.check=({finish})=>finish('error',{error:'线索数核对失败'})
+  const {progress:p}=await driveReads(env,env.job())
+  assert.deepEqual(env.calls.map(x=>x[0]),['打','查','查','查'])
+  assert.deepEqual([p.state,p.recheck.intervention,p.recheck.attempt,p.pending,p.spent],['interrupted',true,3,undefined,0])
+  assert.match(p.stage,/线索数核对失败/)
 })
 
 test('待核期间停止后按原编号继续，扣款只计一次，不占用新额度',async t=>{

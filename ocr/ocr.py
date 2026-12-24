@@ -59,7 +59,10 @@ def read(images):
                 mask = cv2.threshold(gray, cutoff, 255, cv2.THRESH_BINARY_INV)[1]
                 samples.append(cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR))
             continue
-        high = cv2.resize(img, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+        # Tiny base-upgrade balances lose thin digits with cubic sharpening.
+        base_cost = len(images) == 2 and img.shape[:2] == (13, 55)
+        high = cv2.resize(img, None, fx=3, fy=3,
+                          interpolation=cv2.INTER_LINEAR if base_cost else cv2.INTER_CUBIC)
         text = cv2.threshold(cv2.cvtColor(high, cv2.COLOR_BGR2GRAY), 135, 255, cv2.THRESH_BINARY_INV)[1]
         samples.extend([img, 255 - high, cv2.cvtColor(text, cv2.COLOR_GRAY2BGR)])
     results = engine.text_rec(samples + color + gear)[0]
